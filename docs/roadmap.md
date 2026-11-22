@@ -11,12 +11,13 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
   sources moved to `include/bytee/ecs/` and compiling cleanly.
 - [x] **Step 2 — Foundations.** `config.hpp` (`BYTEE_ECS_ASSERT` with formatted messages, `BYTEE_ECS_ASSERTS`),
   `type_id.hpp`, `detail/fnv1a.hpp`. Tests.
-- [ ] **Step 3 — Containers.** `detail::EntitySlots` (generational, replaces `sparse_vector`) and
-  `detail::SignatureIndex` (was `inverted_map`), no exceptions. Tests.
+- [x] **Step 3 — Containers.** `Entity` (index + generation), `detail::EntitySlots` (generational, replaces
+  `sparse_vector`) and `detail::SignatureIndex` (was `inverted_map`), no exceptions; the pool uses them (stale
+  handles are detected). Tests.
 - [ ] **Step 4 — Storage.** `ComponentInfo`, `Column`, `Archetype`, `ArchetypeView`. Lifetime-counting tests
   (non-trivial, over-aligned, move-only components).
-- [ ] **Step 5 — World.** `Entity` with generations; create / destroy / attach / emplace / detach / get / try_get /
-  has; internals private. Tests including stale handles.
+- [ ] **Step 5 — World.** `Pool` becomes `World`; create / destroy / attach / emplace / detach / get / try_get / has;
+  internals private. Tests.
 - [ ] **Step 6 — Queries.** `Query` with `with` / `without`, `each`, range-for, const access. Tests.
 - [ ] **Step 7 — Bulk & commands.** Tests including commands on entities destroyed before `flush`.
 - [ ] **Step 8 — Benchmarks & docs.** Published benchmarks (create / attach / detach / destroy / iterate), compared

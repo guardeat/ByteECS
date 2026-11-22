@@ -17,7 +17,7 @@ namespace detail {
 
 struct AttachCmd {
 public:
-    EntityID id;
+    Entity id;
     const ComponentInfo* info;
     std::size_t offset;
     bool has_value;
@@ -25,13 +25,13 @@ public:
 
 struct DetachCmd {
 public:
-    EntityID id;
+    Entity id;
     TypeId type_id;
 };
 
 struct DeferQueue {
 public:
-    std::vector<EntityID> destroys{};
+    std::vector<Entity> destroys{};
     std::vector<DetachCmd> detaches{};
     std::vector<AttachCmd> attaches{};
     std::vector<std::byte> payload{};
@@ -105,8 +105,8 @@ public:
     }
 
     template <typename Type_, typename... Args_>
-    void emplace(EntityID id, Args_&&... args) {
-        static_assert(!std::same_as<Type_, EntityID>, "defer: cannot emplace entity id");
+    void emplace(Entity id, Args_&&... args) {
+        static_assert(!std::same_as<Type_, Entity>, "defer: cannot emplace entity id");
         const ComponentInfo& info = component_info_v<Type_>;
         auto& q = queue();
 
@@ -127,13 +127,13 @@ public:
     }
 
     template <typename Type_>
-    void attach(EntityID id, Type_ value) {
+    void attach(Entity id, Type_ value) {
         emplace<Type_>(id, std::move(value));
     }
 
     template <typename Type_>
-    void attach(EntityID id) {
-        static_assert(!std::same_as<Type_, EntityID>, "defer: cannot attach entity id");
+    void attach(Entity id) {
+        static_assert(!std::same_as<Type_, Entity>, "defer: cannot attach entity id");
         const ComponentInfo& info = component_info_v<Type_>;
         queue().attaches.push_back(detail::AttachCmd{
             .id = id,
@@ -144,15 +144,15 @@ public:
     }
 
     template <typename Type_>
-    void detach(EntityID id) {
-        static_assert(!std::same_as<Type_, EntityID>, "defer: cannot detach entity id");
+    void detach(Entity id) {
+        static_assert(!std::same_as<Type_, Entity>, "defer: cannot detach entity id");
         queue().detaches.push_back(detail::DetachCmd{
             .id = id,
             .type_id = bytee::ecs::type_id_v<Type_>,
         });
     }
 
-    void destroy(EntityID id) { queue().destroys.push_back(id); }
+    void destroy(Entity id) { queue().destroys.push_back(id); }
 
     [[nodiscard]] bool empty() const noexcept { return queue().empty(); }
 
@@ -218,7 +218,7 @@ public:
         }
 
         // Phase 3: Destroys
-        for (EntityID id : q.destroys) {
+        for (Entity id : q.destroys) {
             if (pool_.contains(id)) {
                 pool_.destroy(id);
             }

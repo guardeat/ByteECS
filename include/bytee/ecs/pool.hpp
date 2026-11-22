@@ -4,8 +4,8 @@
 #include <bytee/ecs/bulk.hpp>
 #include <bytee/ecs/config.hpp>
 #include <bytee/ecs/defer.hpp>
-#include <bytee/ecs/detail/inverted_map.hpp>
-#include <bytee/ecs/detail/sparse_vector.hpp>
+#include <bytee/ecs/detail/entity_slots.hpp>
+#include <bytee/ecs/detail/signature_index.hpp>
 #include <bytee/ecs/entity.hpp>
 #include <bytee/ecs/poolview.hpp>
 
@@ -19,7 +19,7 @@
 
 namespace bytee::ecs {
 
-/// @brief Owns archetypes and entity locations. Entity id is the sparse_vector index.
+/// @brief Owns archetypes and entity locations (generational entity slots).
 template <typename Alloc_ = std::allocator<std::byte>>
 class Pool {
 public:
@@ -33,11 +33,9 @@ public:
     };
 
 private:
-    using ArchetypeMap_ = bytee::ecs::inverted_map<TypeId, archetype_type>;
-
     [[no_unique_address]] Alloc_ alloc_{};
-    ArchetypeMap_ archetypes_{};
-    bytee::ecs::sparse_vector<Location> entities_{};
+    detail::SignatureIndex<archetype_type> archetypes_{};
+    detail::EntitySlots<Location> entities_{};
     detail::DeferQueue defer_queue_{};
 
 public:
@@ -49,24 +47,8 @@ public:
     Pool(const Pool&) = delete;
     Pool& operator=(const Pool&) = delete;
 
-    Pool(Pool&& other)
-        : alloc_(std::move(other.alloc_))
-        , archetypes_(std::move(other.archetypes_))
-        , entities_(std::move(other.entities_))
-        , defer_queue_(std::move(other.defer_queue_)) {
-        rebind();
-    }
-
-    Pool& operator=(Pool&& other) {
-        if (this != &other) {
-            alloc_ = std::move(other.alloc_);
-            archetypes_ = std::move(other.archetypes_);
-            entities_ = std::move(other.entities_);
-            defer_queue_ = std::move(other.defer_queue_);
-            rebind();
-        }
-        return *this;
-    }
+    Pool(Pool&&) noexcept = default; // archetype addresses (held by entity locations) survive moves
+    Pool& operator=(Pool&&) noexcept = default;
 
     [[nodiscard]] Alloc_ get_allocator() const noexcept { return alloc_; }
 
@@ -74,31 +56,31 @@ public:
 
     [[nodiscard]] bool empty() const noexcept { return entities_.empty(); }
 
-    [[nodiscard]] bool contains(EntityID id) const noexcept { return entities_.contains(index_of(id)); }
+    [[nodiscard]] bool contains(Entity id) const noexcept { return entities_.contains(id); }
 
     void reserve(size_type n) { entities_.reserve(n); }
 
-    [[nodiscard]] EntityID create() {
-        const TypeId ids[] = {bytee::ecs::type_id_v<EntityID>};
+    [[nodiscard]] Entity create() {
+        const TypeId ids[] = {bytee::ecs::type_id_v<Entity>};
         return spawn(ensure(ids, [this] { return archetype_type(alloc_); }));
     }
 
     template <typename... Types_>
-    [[nodiscard]] EntityID create() {
+    [[nodiscard]] Entity create() {
         static_assert(sizeof...(Types_) >= 1, "create: use create() for an empty entity");
-        static_assert((!std::same_as<Types_, EntityID> && ...), "create: entity id is already a column");
-        const TypeId ids[] = {bytee::ecs::type_id_v<EntityID>, bytee::ecs::type_id_v<Types_>...};
+        static_assert((!std::same_as<Types_, Entity> && ...), "create: entity id is already a column");
+        const TypeId ids[] = {bytee::ecs::type_id_v<Entity>, bytee::ecs::type_id_v<Types_>...};
         return spawn(ensure(ids, [this] { return archetype_type::template of<Types_...>(alloc_); }));
     }
 
-    void destroy(EntityID id) {
+    void destroy(Entity id) {
         Location& loc = location(id);
         const size_type old_row = loc.row;
-        const EntityID last = loc.archetype->swap_remove_row(old_row);
+        const Entity last = loc.archetype->swap_remove_row(old_row);
         if (last != id) {
-            entities_[index_of(last)].row = old_row;
+            entities_.location(last).row = old_row;
         }
-        entities_.erase(index_of(id));
+        entities_.destroy(id);
     }
 
     [[nodiscard]] archetype_type* transition_add(archetype_type* src, const ComponentInfo& info) {
@@ -134,8 +116,8 @@ public:
     }
 
     template <typename Type_>
-    void attach(EntityID id) {
-        static_assert(!std::same_as<Type_, EntityID>, "attach: entity id is already a column");
+    void attach(Entity id) {
+        static_assert(!std::same_as<Type_, Entity>, "attach: entity id is already a column");
         Location& loc = location(id);
         if (loc.archetype->template contains<Type_>()) {
             BYTEE_ECS_ASSERT(false, "attach: component already present");
@@ -146,8 +128,8 @@ public:
     }
 
     template <typename Type_, typename... Args_>
-    Type_& emplace(EntityID id, Args_&&... args) {
-        static_assert(!std::same_as<Type_, EntityID>, "emplace: entity id is already a column");
+    Type_& emplace(Entity id, Args_&&... args) {
+        static_assert(!std::same_as<Type_, Entity>, "emplace: entity id is already a column");
         Location& loc = location(id);
         if (loc.archetype->template contains<Type_>()) {
             BYTEE_ECS_ASSERT(false, "emplace: component already present");
@@ -161,13 +143,13 @@ public:
     }
 
     template <typename Type_>
-    Type_& attach(EntityID id, Type_ value) {
+    Type_& attach(Entity id, Type_ value) {
         return emplace<Type_>(id, std::move(value));
     }
 
     template <typename Type_>
-    void detach(EntityID id) {
-        static_assert(!std::same_as<Type_, EntityID>, "detach: cannot remove entity id");
+    void detach(Entity id) {
+        static_assert(!std::same_as<Type_, Entity>, "detach: cannot remove entity id");
         Location& loc = location(id);
         if (!loc.archetype->template contains<Type_>()) {
             BYTEE_ECS_ASSERT(false, "detach: missing component");
@@ -178,30 +160,34 @@ public:
     }
 
     template <typename Type_>
-    [[nodiscard]] Type_& get(EntityID id) {
+    [[nodiscard]] Type_& get(Entity id) {
         Location& loc = location(id);
         return loc.archetype->template at<Type_>(loc.row);
     }
 
     template <typename Type_>
-    [[nodiscard]] const Type_& get(EntityID id) const {
+    [[nodiscard]] const Type_& get(Entity id) const {
         const Location& loc = location(id);
         return loc.archetype->template at<Type_>(loc.row);
     }
 
     template <typename Type_>
-    [[nodiscard]] bool has(EntityID id) const {
+    [[nodiscard]] bool has(Entity id) const {
         return location(id).archetype->template contains<Type_>();
     }
 
     template <typename... Types_>
     [[nodiscard]] PoolView<archetype_type, Types_...> view() {
-        return make_view<archetype_type, Types_...>(archetypes_.supersets(query<Types_...>()));
+        std::vector<archetype_type*> matches;
+        archetypes_.supersets(query<Types_...>(), matches);
+        return make_view<archetype_type, Types_...>(std::move(matches));
     }
 
     template <typename... Types_>
     [[nodiscard]] PoolView<const archetype_type, Types_...> view() const {
-        return make_view<const archetype_type, Types_...>(archetypes_.supersets(query<Types_...>()));
+        std::vector<const archetype_type*> matches;
+        archetypes_.supersets(query<Types_...>(), matches);
+        return make_view<const archetype_type, Types_...>(std::move(matches));
     }
 
     template <typename... Types_, typename Fn_>
@@ -220,44 +206,32 @@ public:
 
     void flush() { defer().flush(); }
 
-    [[nodiscard]] Location& location(EntityID id) {
-        const size_type index = index_of(id);
-        BYTEE_ECS_ASSERT(entities_.contains(index), "pool: invalid entity");
-        return entities_[index];
-    }
+    [[nodiscard]] Location& location(Entity id) { return entities_.location(id); }
 
-    [[nodiscard]] const Location& location(EntityID id) const {
-        const size_type index = index_of(id);
-        BYTEE_ECS_ASSERT(entities_.contains(index), "pool: invalid entity");
-        return entities_[index];
-    }
+    [[nodiscard]] const Location& location(Entity id) const { return entities_.location(id); }
 
     template <typename Fn_>
     [[nodiscard]] archetype_type* ensure(std::span<const TypeId> sig, Fn_&& fn) {
-        if (auto it = archetypes_.find(sig); it != archetypes_.end()) {
-            return &*it;
+        if (archetype_type* existing = archetypes_.find(sig)) {
+            return existing;
         }
-        auto [it, inserted] = archetypes_.insert(sig, std::forward<Fn_>(fn)());
-        (void)inserted;
-        return &*it;
+        return &archetypes_.insert(sig, std::forward<Fn_>(fn)());
     }
 
-    [[nodiscard]] EntityID spawn(archetype_type* archetype) {
-        const size_type index = entities_.emplace(Location{});
-        const EntityID id = id_of(index);
-        const size_type row = archetype->push(id);
-        entities_[index] = Location{archetype, row};
+    [[nodiscard]] Entity spawn(archetype_type* archetype) {
+        const Entity id = entities_.create(Location{archetype, 0});
+        entities_.location(id).row = archetype->push(id);
         return id;
     }
 
-    void relocate(EntityID id, Location& loc, archetype_type* dst, TypeId skip_column = {}) {
+    void relocate(Entity id, Location& loc, archetype_type* dst, TypeId skip_column = {}) {
         if (loc.archetype == dst) {
             return;
         }
         const size_type old_row = loc.row;
-        const EntityID last = loc.archetype->migrate_row(old_row, *dst, skip_column);
+        const Entity last = loc.archetype->migrate_row(old_row, *dst, skip_column);
         if (last != id) {
-            entities_[index_of(last)].row = old_row;
+            entities_.location(last).row = old_row;
         }
         loc.archetype = dst;
         loc.row = dst->size() - 1;
@@ -273,21 +247,6 @@ private:
     template <typename Archetype_, typename... Types_>
     [[nodiscard]] static PoolView<Archetype_, Types_...> make_view(std::vector<Archetype_*> archetypes) {
         return PoolView<Archetype_, Types_...>{archetypes};
-    }
-
-    [[nodiscard]] static size_type index_of(EntityID id) noexcept { return static_cast<size_type>(id.value); }
-
-    [[nodiscard]] static EntityID id_of(size_type index) noexcept {
-        return EntityID(static_cast<std::uint64_t>(index));
-    }
-
-    void rebind() {
-        for (archetype_type& archetype : archetypes_) {
-            auto ids = archetype.entities();
-            for (size_type row = 0; row < archetype.size(); ++row) {
-                entities_[index_of(ids[row])] = Location{&archetype, row};
-            }
-        }
     }
 };
 

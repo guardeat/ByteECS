@@ -4,6 +4,8 @@ add_executable(bytee_ecs_tests
     main.cpp
     test_config.cpp
     test_config_disabled.cpp
+    test_entity_slots.cpp
+    test_signature_index.cpp
     test_smoke.cpp
     test_type_id.cpp
 )

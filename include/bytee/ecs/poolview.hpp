@@ -102,7 +102,7 @@ public:
     template <typename... WithoutTypes_>
     [[nodiscard]] PoolView without() & {
         static_assert(sizeof...(WithoutTypes_) >= 1, "without: at least one type");
-        static_assert((!std::same_as<WithoutTypes_, EntityID> && ...), "without: cannot exclude EntityID");
+        static_assert((!std::same_as<WithoutTypes_, Entity> && ...), "without: cannot exclude Entity");
         PoolView copy = *this;
         return std::move(copy).template without<WithoutTypes_...>();
     }
@@ -110,7 +110,7 @@ public:
     template <typename... WithoutTypes_>
     [[nodiscard]] PoolView without() && {
         static_assert(sizeof...(WithoutTypes_) >= 1, "without: at least one type");
-        static_assert((!std::same_as<WithoutTypes_, EntityID> && ...), "without: cannot exclude EntityID");
+        static_assert((!std::same_as<WithoutTypes_, Entity> && ...), "without: cannot exclude Entity");
         auto reject = [](Archetype_* archetype) { return (archetype->template contains<WithoutTypes_>() || ...); };
         archetypes_.erase(std::remove_if(archetypes_.begin(), archetypes_.end(), reject), archetypes_.end());
         rebuild();

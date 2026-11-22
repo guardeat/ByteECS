@@ -14,7 +14,7 @@
 
 namespace bytee::ecs {
 
-/// @brief One SoA of equal-length columns. Always contains EntityID.
+/// @brief One SoA of equal-length columns. Always contains Entity.
 template <typename Alloc_ = std::allocator<std::byte>>
 class Archetype {
 public:
@@ -28,11 +28,11 @@ private:
     std::flat_map<TypeId, Column> columns_{};
 
 public:
-    Archetype() { add<EntityID>(); }
+    Archetype() { add<Entity>(); }
 
     explicit Archetype(const Alloc_& alloc)
         : alloc_(alloc) {
-        add<EntityID>();
+        add<Entity>();
     }
 
     Archetype(const Archetype&) = delete;
@@ -65,7 +65,7 @@ public:
 
     template <typename... Types_>
     [[nodiscard]] static Archetype of(const Alloc_& alloc = Alloc_{}) {
-        static_assert((!std::same_as<Types_, EntityID> && ...), "of: entity id is already a column");
+        static_assert((!std::same_as<Types_, Entity> && ...), "of: entity id is already a column");
         Archetype archetype(alloc);
         (archetype.template add<Types_>(), ...);
         return archetype;
@@ -86,7 +86,7 @@ public:
     [[nodiscard]] Archetype clone_empty() const {
         Archetype out(alloc_);
         for (const auto& [id, col] : columns_) {
-            if (id == bytee::ecs::type_id_v<EntityID>) {
+            if (id == bytee::ecs::type_id_v<Entity>) {
                 continue;
             }
             Column copy;
@@ -141,7 +141,7 @@ public:
     }
 
     void remove(TypeId id) {
-        if (id == bytee::ecs::type_id_v<EntityID>) {
+        if (id == bytee::ecs::type_id_v<Entity>) {
             BYTEE_ECS_ASSERT(false, "remove: cannot remove entity id");
         }
         auto it = columns_.find(id);
@@ -173,9 +173,9 @@ public:
         return {reinterpret_cast<const Type_*>(col.data), size_};
     }
 
-    [[nodiscard]] std::span<EntityID> entities() { return column<EntityID>(); }
+    [[nodiscard]] std::span<Entity> entities() { return column<Entity>(); }
 
-    [[nodiscard]] std::span<const EntityID> entities() const { return column<EntityID>(); }
+    [[nodiscard]] std::span<const Entity> entities() const { return column<Entity>(); }
 
     [[nodiscard]] Column& raw_column(TypeId id) {
         auto it = columns_.find(id);
@@ -212,13 +212,13 @@ public:
     }
 
     /// @brief Append a row. Writes id; other columns default-construct or stay uninit.
-    std::size_t push(EntityID id) {
+    std::size_t push(Entity id) {
         if (size_ == capacity_) {
             reserve(next_capacity(size_ + 1));
         }
         for (auto it = columns_.begin(); it != columns_.end(); ++it) {
-            if (it->first == bytee::ecs::type_id_v<EntityID>) {
-                *reinterpret_cast<EntityID*>(it->second.slot(size_)) = id;
+            if (it->first == bytee::ecs::type_id_v<Entity>) {
+                *reinterpret_cast<Entity*>(it->second.slot(size_)) = id;
             } else {
                 it->second.default_construct_slot(size_);
             }
@@ -228,9 +228,9 @@ public:
     }
 
     /// @brief Returns the entity id that was last (now at row, or the removed id).
-    EntityID swap_remove_row(std::size_t row) {
+    Entity swap_remove_row(std::size_t row) {
         BYTEE_ECS_ASSERT(row < size_, "swap_remove_row: row out of range");
-        const EntityID last = column<EntityID>()[size_ - 1];
+        const Entity last = column<Entity>()[size_ - 1];
         for (auto it = columns_.begin(); it != columns_.end(); ++it) {
             it->second.swap_remove(row, size_);
         }
@@ -239,7 +239,7 @@ public:
     }
 
     template <typename DstAlloc_>
-    EntityID migrate_row(std::size_t row, Archetype<DstAlloc_>& dst, TypeId skip_column = {}) {
+    Entity migrate_row(std::size_t row, Archetype<DstAlloc_>& dst, TypeId skip_column = {}) {
         BYTEE_ECS_ASSERT(static_cast<const void*>(this) != static_cast<const void*>(&dst),
                          "migrate_row: same archetype");
         BYTEE_ECS_ASSERT(row < size_, "migrate_row: row out of range");

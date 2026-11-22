@@ -22,8 +22,8 @@ struct Velocity {
 
 TEST_CASE("Entities move through archetypes and are found by queries") {
     ecs::Pool<> pool;
-    const ecs::EntityID moving = pool.create<Position, Velocity>();
-    const ecs::EntityID still = pool.create<Position>();
+    const ecs::Entity moving = pool.create<Position, Velocity>();
+    const ecs::Entity still = pool.create<Position>();
     pool.get<Velocity>(moving) = {1.0f, 2.0f};
 
     pool.each<Position, Velocity>([](Position& position, const Velocity& velocity) {
@@ -38,4 +38,14 @@ TEST_CASE("Entities move through archetypes and are found by queries") {
     commands.flush();
     CHECK_FALSE(pool.contains(still));
     CHECK(pool.size() == 1);
+}
+
+TEST_CASE("A destroyed entity's handle never refers to a later entity") {
+    ecs::Pool<> pool;
+    const ecs::Entity old = pool.create<Position>();
+    pool.destroy(old);
+    const ecs::Entity reused = pool.create<Position>();
+    CHECK(reused.index == old.index);
+    CHECK_FALSE(pool.contains(old));
+    CHECK(pool.contains(reused));
 }
