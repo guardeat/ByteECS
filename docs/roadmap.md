@@ -9,7 +9,7 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
 - [x] **Step 1 — Build system.** CMake (INTERFACE target `bytee::ecs`), presets (debug / release / asan / tsan),
   warnings as errors, LTO, sanitizers, `.clang-format` + `format` / `format_check`, doctest harness, the original
   sources moved to `include/bytee/ecs/` and compiling cleanly.
-- [ ] **Step 2 — Foundations.** `config.hpp` (`BYTEE_ECS_ASSERT` with formatted messages, `BYTEE_ECS_ASSERTS`),
+- [x] **Step 2 — Foundations.** `config.hpp` (`BYTEE_ECS_ASSERT` with formatted messages, `BYTEE_ECS_ASSERTS`),
   `type_id.hpp`, `detail/fnv1a.hpp`. Tests.
 - [ ] **Step 3 — Containers.** `detail::EntitySlots` (generational, replaces `sparse_vector`) and
   `detail::SignatureIndex` (was `inverted_map`), no exceptions. Tests.

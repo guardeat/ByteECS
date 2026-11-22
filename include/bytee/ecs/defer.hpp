@@ -26,7 +26,7 @@ public:
 struct DetachCmd {
 public:
     EntityID id;
-    TypeID type_id;
+    TypeId type_id;
 };
 
 struct DeferQueue {
@@ -200,7 +200,7 @@ public:
             }
 
             archetype_type* dst = pool_.transition_add(loc.archetype, *cmd.info);
-            pool_.relocate(cmd.id, loc, dst, cmd.has_value ? cmd.info->id : TypeID{});
+            pool_.relocate(cmd.id, loc, dst, cmd.has_value ? cmd.info->id : TypeId{});
 
             auto& loc_new = pool_.location(cmd.id);
             std::byte* slot = loc_new.archetype->raw_column(cmd.info->id).slot(loc_new.row);

@@ -2,10 +2,10 @@
 
 #include <bytee/ecs/archetype.hpp>
 #include <bytee/ecs/bulk.hpp>
+#include <bytee/ecs/config.hpp>
 #include <bytee/ecs/defer.hpp>
 #include <bytee/ecs/detail/inverted_map.hpp>
 #include <bytee/ecs/detail/sparse_vector.hpp>
-#include <bytee/ecs/ecs_assert.hpp>
 #include <bytee/ecs/entity.hpp>
 #include <bytee/ecs/poolview.hpp>
 
@@ -33,7 +33,7 @@ public:
     };
 
 private:
-    using ArchetypeMap_ = bytee::ecs::inverted_map<TypeID, archetype_type>;
+    using ArchetypeMap_ = bytee::ecs::inverted_map<TypeId, archetype_type>;
 
     [[no_unique_address]] Alloc_ alloc_{};
     ArchetypeMap_ archetypes_{};
@@ -79,7 +79,7 @@ public:
     void reserve(size_type n) { entities_.reserve(n); }
 
     [[nodiscard]] EntityID create() {
-        const TypeID ids[] = {bytee::ecs::type_id_v<EntityID>};
+        const TypeId ids[] = {bytee::ecs::type_id_v<EntityID>};
         return spawn(ensure(ids, [this] { return archetype_type(alloc_); }));
     }
 
@@ -87,7 +87,7 @@ public:
     [[nodiscard]] EntityID create() {
         static_assert(sizeof...(Types_) >= 1, "create: use create() for an empty entity");
         static_assert((!std::same_as<Types_, EntityID> && ...), "create: entity id is already a column");
-        const TypeID ids[] = {bytee::ecs::type_id_v<EntityID>, bytee::ecs::type_id_v<Types_>...};
+        const TypeId ids[] = {bytee::ecs::type_id_v<EntityID>, bytee::ecs::type_id_v<Types_>...};
         return spawn(ensure(ids, [this] { return archetype_type::template of<Types_...>(alloc_); }));
     }
 
@@ -103,7 +103,7 @@ public:
 
     [[nodiscard]] archetype_type* transition_add(archetype_type* src, const ComponentInfo& info) {
         auto keys = src->signature();
-        std::vector<TypeID> sig(keys.begin(), keys.end());
+        std::vector<TypeId> sig(keys.begin(), keys.end());
         sig.push_back(info.id);
         return ensure(sig, [src, &info] {
             archetype_type next = src->clone_empty();
@@ -117,9 +117,9 @@ public:
         return transition_add(src, component_info_v<Type_>);
     }
 
-    [[nodiscard]] archetype_type* transition_remove(archetype_type* src, TypeID id) {
+    [[nodiscard]] archetype_type* transition_remove(archetype_type* src, TypeId id) {
         auto keys = src->signature();
-        std::vector<TypeID> sig(keys.begin(), keys.end());
+        std::vector<TypeId> sig(keys.begin(), keys.end());
         std::erase(sig, id);
         return ensure(sig, [src, id] {
             archetype_type next = src->clone_empty();
@@ -138,7 +138,7 @@ public:
         static_assert(!std::same_as<Type_, EntityID>, "attach: entity id is already a column");
         Location& loc = location(id);
         if (loc.archetype->template contains<Type_>()) {
-            check(false, "attach: component already present");
+            BYTEE_ECS_ASSERT(false, "attach: component already present");
             return;
         }
         archetype_type* dst = transition_add<Type_>(loc.archetype);
@@ -150,7 +150,7 @@ public:
         static_assert(!std::same_as<Type_, EntityID>, "emplace: entity id is already a column");
         Location& loc = location(id);
         if (loc.archetype->template contains<Type_>()) {
-            check(false, "emplace: component already present");
+            BYTEE_ECS_ASSERT(false, "emplace: component already present");
             return get<Type_>(id);
         }
         archetype_type* dst = transition_add<Type_>(loc.archetype);
@@ -170,7 +170,7 @@ public:
         static_assert(!std::same_as<Type_, EntityID>, "detach: cannot remove entity id");
         Location& loc = location(id);
         if (!loc.archetype->template contains<Type_>()) {
-            check(false, "detach: missing component");
+            BYTEE_ECS_ASSERT(false, "detach: missing component");
             return;
         }
         archetype_type* dst = transition_remove<Type_>(loc.archetype);
@@ -222,18 +222,18 @@ public:
 
     [[nodiscard]] Location& location(EntityID id) {
         const size_type index = index_of(id);
-        check(entities_.contains(index), "pool: invalid entity");
+        BYTEE_ECS_ASSERT(entities_.contains(index), "pool: invalid entity");
         return entities_[index];
     }
 
     [[nodiscard]] const Location& location(EntityID id) const {
         const size_type index = index_of(id);
-        check(entities_.contains(index), "pool: invalid entity");
+        BYTEE_ECS_ASSERT(entities_.contains(index), "pool: invalid entity");
         return entities_[index];
     }
 
     template <typename Fn_>
-    [[nodiscard]] archetype_type* ensure(std::span<const TypeID> sig, Fn_&& fn) {
+    [[nodiscard]] archetype_type* ensure(std::span<const TypeId> sig, Fn_&& fn) {
         if (auto it = archetypes_.find(sig); it != archetypes_.end()) {
             return &*it;
         }
@@ -250,7 +250,7 @@ public:
         return id;
     }
 
-    void relocate(EntityID id, Location& loc, archetype_type* dst, TypeID skip_column = {}) {
+    void relocate(EntityID id, Location& loc, archetype_type* dst, TypeId skip_column = {}) {
         if (loc.archetype == dst) {
             return;
         }
@@ -265,8 +265,8 @@ public:
 
 private:
     template <typename... Types_>
-    [[nodiscard]] static std::span<const TypeID> query() {
-        static const TypeID ids[] = {bytee::ecs::type_id_v<Types_>...};
+    [[nodiscard]] static std::span<const TypeId> query() {
+        static const TypeId ids[] = {bytee::ecs::type_id_v<Types_>...};
         return ids;
     }
 

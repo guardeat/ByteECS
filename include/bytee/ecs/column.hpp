@@ -1,7 +1,7 @@
 #pragma once
 
 #include <bytee/ecs/component_info.hpp>
-#include <bytee/ecs/ecs_assert.hpp>
+#include <bytee/ecs/config.hpp>
 
 #include <cstddef>
 #include <cstring>
@@ -41,7 +41,7 @@ public:
         if (info->default_construct != nullptr) {
             info->default_construct(slot(index));
         } else if (info->destroy != nullptr) {
-            fail("column: type is not default constructible");
+            BYTEE_ECS_ASSERT(false, "column: type is not default constructible");
         }
     }
 
@@ -70,7 +70,7 @@ public:
     }
 
     void swap_remove(std::size_t index, std::size_t n) {
-        check(index < n, "swap_remove: index out of range");
+        BYTEE_ECS_ASSERT(index < n, "swap_remove: index out of range");
         if (index + 1 < n) {
             destroy_slot(index);
             move_construct_slot(index, *this, n - 1);
@@ -94,7 +94,7 @@ public:
         void* aligned = std::align(alignment, nbytes, p, space);
         if (aligned == nullptr) {
             std::allocator_traits<ByteAlloc_>::deallocate(alloc, allocated, total);
-            fail("column: aligned allocate failed");
+            BYTEE_ECS_ASSERT(false, "column: aligned allocate failed");
         }
         raw = allocated;
         data = static_cast<std::byte*>(aligned);

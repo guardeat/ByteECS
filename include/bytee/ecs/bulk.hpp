@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bytee/ecs/ecs_assert.hpp>
+#include <bytee/ecs/config.hpp>
 #include <bytee/ecs/entity.hpp>
 #include <bytee/ecs/type_id.hpp>
 
@@ -28,7 +28,7 @@ public:
         : pool_(pool) {}
 
     [[nodiscard]] std::vector<EntityID> create(size_type n) {
-        const TypeID ids[] = {bytee::ecs::type_id_v<EntityID>};
+        const TypeId ids[] = {bytee::ecs::type_id_v<EntityID>};
         archetype_type* dst = pool_.ensure(ids, [&] { return archetype_type(pool_.get_allocator()); });
         return spawn_n(dst, n);
     }
@@ -37,7 +37,7 @@ public:
     [[nodiscard]] std::vector<EntityID> create(size_type n) {
         static_assert(sizeof...(Types_) >= 1, "create: use create() for an empty entity");
         static_assert((!std::same_as<Types_, EntityID> && ...), "create: entity id is already a column");
-        const TypeID ids[] = {bytee::ecs::type_id_v<EntityID>, bytee::ecs::type_id_v<Types_>...};
+        const TypeId ids[] = {bytee::ecs::type_id_v<EntityID>, bytee::ecs::type_id_v<Types_>...};
         archetype_type* dst =
             pool_.ensure(ids, [&] { return archetype_type::template of<Types_...>(pool_.get_allocator()); });
         return spawn_n(dst, n);
@@ -66,7 +66,7 @@ public:
 
         for (auto& [src, group] : group_by_source(ids)) {
             if (src->template contains<Type_>()) {
-                check(false, "emplace_with: component already present");
+                BYTEE_ECS_ASSERT(false, "emplace_with: component already present");
                 continue;
             }
 
@@ -92,7 +92,7 @@ public:
 
         for (auto& [src, group] : group_by_source(ids)) {
             if (!src->template contains<Type_>()) {
-                check(false, "detach: missing component");
+                BYTEE_ECS_ASSERT(false, "detach: missing component");
                 continue;
             }
 
@@ -127,7 +127,7 @@ private:
         std::unordered_map<archetype_type*, std::vector<EntityID>> groups;
         for (EntityID id : ids) {
             if (!pool_.contains(id)) {
-                check(false, "bulk: invalid entity");
+                BYTEE_ECS_ASSERT(false, "bulk: invalid entity");
                 continue;
             }
             groups[pool_.location(id).archetype].push_back(id);
@@ -141,7 +141,7 @@ private:
 
         for (auto& [src, group] : group_by_source(ids)) {
             if (src->template contains<Type_>()) {
-                check(false, "attach: component already present");
+                BYTEE_ECS_ASSERT(false, "attach: component already present");
                 continue;
             }
 

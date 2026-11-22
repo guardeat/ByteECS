@@ -1,5 +1,11 @@
 # User-facing build options. See docs/architecture.md §9.
 
+set(BYTEE_ECS_ASSERTS "AUTO" CACHE STRING "BYTEE_ECS_ASSERT: AUTO (unless NDEBUG), ON, OFF")
+set_property(CACHE BYTEE_ECS_ASSERTS PROPERTY STRINGS AUTO ON OFF)
+if(NOT BYTEE_ECS_ASSERTS MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR "BYTEE_ECS_ASSERTS='${BYTEE_ECS_ASSERTS}' is invalid. Valid values: AUTO, ON, OFF")
+endif()
+
 option(BYTEE_ECS_WARNINGS_AS_ERRORS "Treat warnings as errors in BECS targets (tests, benchmarks)" ON)
 option(BYTEE_ECS_LTO "Link-time optimization for Release builds" ${PROJECT_IS_TOP_LEVEL})
 option(BYTEE_ECS_BUILD_TESTS "Build BECS tests" ${PROJECT_IS_TOP_LEVEL})

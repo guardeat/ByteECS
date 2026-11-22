@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bytee/ecs/ecs_assert.hpp>
+#include <bytee/ecs/config.hpp>
 
 #include <cstddef>
 #include <iterator>
@@ -109,7 +109,7 @@ public:
     [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
 
     [[nodiscard]] row_type operator[](std::size_t row) const {
-        check(row < size_, "ArchetypeView: row out of range");
+        BYTEE_ECS_ASSERT(row < size_, "ArchetypeView: row out of range");
         return at(row, std::index_sequence_for<Types_...>{});
     }
 

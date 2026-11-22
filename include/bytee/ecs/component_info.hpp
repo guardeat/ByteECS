@@ -12,7 +12,7 @@ namespace bytee::ecs {
 
 /// @brief Per-type metadata and optional thunks. Null pointer = memcpy or skip.
 struct ComponentInfo {
-    TypeID id;
+    TypeId id;
     std::size_t size;
     std::size_t alignment;
     bool trivially_copyable;

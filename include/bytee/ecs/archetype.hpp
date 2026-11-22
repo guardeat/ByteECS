@@ -2,7 +2,7 @@
 
 #include <bytee/ecs/archeview.hpp>
 #include <bytee/ecs/column.hpp>
-#include <bytee/ecs/ecs_assert.hpp>
+#include <bytee/ecs/config.hpp>
 #include <bytee/ecs/entity.hpp>
 
 #include <concepts>
@@ -25,7 +25,7 @@ private:
     std::size_t size_{};
     std::size_t capacity_{};
     [[no_unique_address]] Alloc_ alloc_{};
-    std::flat_map<TypeID, Column> columns_{};
+    std::flat_map<TypeId, Column> columns_{};
 
 public:
     Archetype() { add<EntityID>(); }
@@ -81,7 +81,7 @@ public:
 
     [[nodiscard]] Alloc_ get_allocator() const noexcept { return alloc_; }
 
-    [[nodiscard]] std::span<const TypeID> signature() const noexcept { return columns_.keys(); }
+    [[nodiscard]] std::span<const TypeId> signature() const noexcept { return columns_.keys(); }
 
     [[nodiscard]] Archetype clone_empty() const {
         Archetype out(alloc_);
@@ -108,8 +108,8 @@ public:
     }
 
     void add(const ComponentInfo& info) {
-        const TypeID id = info.id;
-        check(!columns_.contains(id), "add: column already present");
+        const TypeId id = info.id;
+        BYTEE_ECS_ASSERT(!columns_.contains(id), "add: column already present");
 
         Column col;
         col.info = &info;
@@ -123,7 +123,7 @@ public:
             if (size_ > 0) {
                 if (!info.default_constructible()) {
                     col.deallocate(bytes);
-                    fail("add: type is not default constructible");
+                    BYTEE_ECS_ASSERT(false, "add: type is not default constructible");
                 }
                 for (std::size_t i = 0; i < size_; ++i) {
                     col.default_construct_slot(i);
@@ -140,19 +140,19 @@ public:
         remove(bytee::ecs::type_id_v<Type_>);
     }
 
-    void remove(TypeID id) {
+    void remove(TypeId id) {
         if (id == bytee::ecs::type_id_v<EntityID>) {
-            fail("remove: cannot remove entity id");
+            BYTEE_ECS_ASSERT(false, "remove: cannot remove entity id");
         }
         auto it = columns_.find(id);
-        check(it != columns_.end(), "remove: missing column");
+        BYTEE_ECS_ASSERT(it != columns_.end(), "remove: missing column");
         auto bytes = byte_alloc();
         it->second.destroy_range(size_);
         it->second.deallocate(bytes);
         columns_.erase(it);
     }
 
-    [[nodiscard]] bool contains(TypeID id) const noexcept { return columns_.contains(id); }
+    [[nodiscard]] bool contains(TypeId id) const noexcept { return columns_.contains(id); }
 
     template <typename Type_>
     [[nodiscard]] bool contains() const noexcept {
@@ -162,14 +162,14 @@ public:
     template <typename Type_>
     [[nodiscard]] std::span<Type_> column() {
         Column& col = raw_column(bytee::ecs::type_id_v<Type_>);
-        check(col.info->id == bytee::ecs::type_id_v<Type_>, "column: type id mismatch");
+        BYTEE_ECS_ASSERT(col.info->id == bytee::ecs::type_id_v<Type_>, "column: type id mismatch");
         return {reinterpret_cast<Type_*>(col.data), size_};
     }
 
     template <typename Type_>
     [[nodiscard]] std::span<const Type_> column() const {
         const Column& col = raw_column(bytee::ecs::type_id_v<Type_>);
-        check(col.info->id == bytee::ecs::type_id_v<Type_>, "column: type id mismatch");
+        BYTEE_ECS_ASSERT(col.info->id == bytee::ecs::type_id_v<Type_>, "column: type id mismatch");
         return {reinterpret_cast<const Type_*>(col.data), size_};
     }
 
@@ -177,27 +177,27 @@ public:
 
     [[nodiscard]] std::span<const EntityID> entities() const { return column<EntityID>(); }
 
-    [[nodiscard]] Column& raw_column(TypeID id) {
+    [[nodiscard]] Column& raw_column(TypeId id) {
         auto it = columns_.find(id);
-        check(it != columns_.end(), "raw_column: missing column");
+        BYTEE_ECS_ASSERT(it != columns_.end(), "raw_column: missing column");
         return it->second;
     }
 
-    [[nodiscard]] const Column& raw_column(TypeID id) const {
+    [[nodiscard]] const Column& raw_column(TypeId id) const {
         auto it = columns_.find(id);
-        check(it != columns_.end(), "raw_column: missing column");
+        BYTEE_ECS_ASSERT(it != columns_.end(), "raw_column: missing column");
         return it->second;
     }
 
     template <typename Type_>
     [[nodiscard]] Type_& at(std::size_t row) {
-        check(row < size_, "at: row out of range");
+        BYTEE_ECS_ASSERT(row < size_, "at: row out of range");
         return column<Type_>()[row];
     }
 
     template <typename Type_>
     [[nodiscard]] const Type_& at(std::size_t row) const {
-        check(row < size_, "at: row out of range");
+        BYTEE_ECS_ASSERT(row < size_, "at: row out of range");
         return column<Type_>()[row];
     }
 
@@ -229,7 +229,7 @@ public:
 
     /// @brief Returns the entity id that was last (now at row, or the removed id).
     EntityID swap_remove_row(std::size_t row) {
-        check(row < size_, "swap_remove_row: row out of range");
+        BYTEE_ECS_ASSERT(row < size_, "swap_remove_row: row out of range");
         const EntityID last = column<EntityID>()[size_ - 1];
         for (auto it = columns_.begin(); it != columns_.end(); ++it) {
             it->second.swap_remove(row, size_);
@@ -239,9 +239,10 @@ public:
     }
 
     template <typename DstAlloc_>
-    EntityID migrate_row(std::size_t row, Archetype<DstAlloc_>& dst, TypeID skip_column = {}) {
-        check(static_cast<const void*>(this) != static_cast<const void*>(&dst), "migrate_row: same archetype");
-        check(row < size_, "migrate_row: row out of range");
+    EntityID migrate_row(std::size_t row, Archetype<DstAlloc_>& dst, TypeId skip_column = {}) {
+        BYTEE_ECS_ASSERT(static_cast<const void*>(this) != static_cast<const void*>(&dst),
+                         "migrate_row: same archetype");
+        BYTEE_ECS_ASSERT(row < size_, "migrate_row: row out of range");
 
         dst.reserve(dst.next_capacity(dst.size_ + 1));
         for (auto it = dst.columns_.begin(); it != dst.columns_.end(); ++it) {
@@ -306,7 +307,7 @@ private:
             return;
         }
         for (auto it = columns_.begin(); it != columns_.end(); ++it) {
-            check(it->second.data != nullptr, "archetype: column buffer is null");
+            BYTEE_ECS_ASSERT(it->second.data != nullptr, "archetype: column buffer is null");
         }
     }
 };

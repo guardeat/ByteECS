@@ -1,76 +1,57 @@
 #pragma once
 
+// The name of a type at compile time, taken from the compiler's pretty function signature.
+
+#include <cstddef>
 #include <string_view>
 
-namespace bytee::ecs {
+namespace bytee::ecs::detail {
 
-namespace detail {
-
-template <typename Type_>
-constexpr std::string_view raw_type_name() noexcept {
+template <class Type_>
+[[nodiscard]] constexpr std::string_view raw_type_name() noexcept {
 #if defined(__clang__) || defined(__GNUC__)
     return __PRETTY_FUNCTION__;
 #elif defined(_MSC_VER)
     return __FUNCSIG__;
 #else
-    return "";
+    return {};
 #endif
 }
 
-struct TypeNameProbeTarget {};
+// A known type whose position in raw_type_name() gives the prefix and suffix around any type's name.
+struct TypeNameProbe {};
 
-consteval std::size_t probe_prefix_length() noexcept {
-    const std::string_view sample = raw_type_name<TypeNameProbeTarget>();
-    constexpr std::string_view target = "bytee::ecs::detail::TypeNameProbeTarget";
-    constexpr std::string_view short_target = "TypeNameProbeTarget";
+inline constexpr std::string_view k_probe_name = "bytee::ecs::detail::TypeNameProbe";
 
-    std::size_t pos = sample.find(target);
-    if (pos != std::string_view::npos) {
-        return pos;
-    }
-    return sample.find(short_target);
+[[nodiscard]] consteval std::size_t type_name_prefix_length() noexcept {
+    return raw_type_name<TypeNameProbe>().find(k_probe_name);
 }
 
-consteval std::size_t probe_suffix_length() noexcept {
-    const std::string_view sample = raw_type_name<TypeNameProbeTarget>();
-    constexpr std::string_view target = "bytee::ecs::detail::TypeNameProbeTarget";
-    constexpr std::string_view short_target = "TypeNameProbeTarget";
-
-    std::size_t pos = sample.find(target);
-    if (pos != std::string_view::npos) {
-        return sample.size() - pos - target.size();
-    }
-    pos = sample.find(short_target);
-    return sample.size() - pos - short_target.size();
+[[nodiscard]] consteval std::size_t type_name_suffix_length() noexcept {
+    const std::string_view probe = raw_type_name<TypeNameProbe>();
+    return probe.size() - probe.find(k_probe_name) - k_probe_name.size();
 }
 
-} // namespace detail
+} // namespace bytee::ecs::detail
 
-/// @brief Returns the clean name of a type as a compile-time std::string_view.
-template <typename Type_>
+namespace bytee::ecs {
+
+// The fully qualified name of `Type_`, e.g. "game::Position" (MSVC's "struct " / "class " / "enum " prefixes are
+// removed). Spelling may differ between compilers; do not persist it.
+template <class Type_>
 [[nodiscard]] consteval std::string_view type_name() noexcept {
     constexpr std::string_view raw = detail::raw_type_name<Type_>();
-    if constexpr (raw.empty()) {
-        return "UnknownType";
-    } else {
-        constexpr std::size_t prefix_len = detail::probe_prefix_length();
-        constexpr std::size_t suffix_len = detail::probe_suffix_length();
-
-        std::string_view name = raw.substr(prefix_len, raw.size() - prefix_len - suffix_len);
-
-#if defined(_MSC_VER)
-        // MSVC prepends 'struct ', 'class ', or 'enum '
-        if (name.starts_with("struct ")) {
-            name.remove_prefix(7);
-        } else if (name.starts_with("class ")) {
-            name.remove_prefix(6);
-        } else if (name.starts_with("enum ")) {
-            name.remove_prefix(5);
+    static_assert(!raw.empty(), "type_name: unsupported compiler");
+    constexpr std::size_t prefix = detail::type_name_prefix_length();
+    constexpr std::size_t suffix = detail::type_name_suffix_length();
+    std::string_view name = raw.substr(prefix, raw.size() - prefix - suffix);
+    for (const std::string_view keyword :
+         {std::string_view{"struct "}, std::string_view{"class "}, std::string_view{"enum "}}) {
+        if (name.starts_with(keyword)) {
+            name.remove_prefix(keyword.size());
         }
-#endif
-
-        return name;
     }
+    return name;
 }
 
 } // namespace bytee::ecs
