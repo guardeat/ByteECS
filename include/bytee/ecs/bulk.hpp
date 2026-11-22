@@ -38,8 +38,7 @@ public:
         static_assert(sizeof...(Types_) >= 1, "create: use create() for an empty entity");
         static_assert((!std::same_as<Types_, Entity> && ...), "create: entity id is already a column");
         const TypeId ids[] = {bytee::ecs::type_id_v<Entity>, bytee::ecs::type_id_v<Types_>...};
-        archetype_type* dst =
-            pool_.ensure(ids, [&] { return archetype_type::template of<Types_...>(pool_.get_allocator()); });
+        archetype_type* dst = pool_.ensure(ids, [&] { return make_archetype<Types_...>(pool_.get_allocator()); });
         return spawn_n(dst, n);
     }
 

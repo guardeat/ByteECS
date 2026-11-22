@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bytee/ecs/archeview.hpp>
+#include <bytee/ecs/archetype_view.hpp>
 #include <bytee/ecs/entity.hpp>
 
 #include <algorithm>
@@ -24,7 +24,7 @@ public:
     using archetype_type = Archetype_;
     using chunk_type = ArchetypeView<Archetype_, Types_...>;
     using size_type = std::size_t;
-    using row_type = typename chunk_type::row_type;
+    using row_type = typename chunk_type::Row;
 
     class iterator {
     public:

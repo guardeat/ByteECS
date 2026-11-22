@@ -1,9 +1,14 @@
 #pragma once
 
-#include <bytee/ecs/archeview.hpp>
+// The components of every entity with one exact signature, structure-of-arrays: one Column per component type (plus
+// the Entity column every archetype has), all of equal length. Rows are removed by moving the last row into the gap.
+
+#include <bytee/ecs/archetype_view.hpp>
 #include <bytee/ecs/column.hpp>
+#include <bytee/ecs/component_info.hpp>
 #include <bytee/ecs/config.hpp>
 #include <bytee/ecs/entity.hpp>
+#include <bytee/ecs/type_id.hpp>
 
 #include <concepts>
 #include <cstddef>
@@ -14,307 +19,254 @@
 
 namespace bytee::ecs {
 
-/// @brief One SoA of equal-length columns. Always contains Entity.
-template <typename Alloc_ = std::allocator<std::byte>>
+template <class Allocator_ = std::allocator<std::byte>>
 class Archetype {
 public:
-    using allocator_type = Alloc_;
-    using size_type = std::size_t;
+    using allocator_type = Allocator_;
 
 private:
-    std::size_t size_{};
-    std::size_t capacity_{};
-    [[no_unique_address]] Alloc_ alloc_{};
-    std::flat_map<TypeId, Column> columns_{};
+    using ByteAllocator = typename std::allocator_traits<Allocator_>::template rebind_alloc<std::byte>;
+
+    std::size_t size_ = 0;
+    std::size_t capacity_ = 0;
+    [[no_unique_address]] Allocator_ allocator_{};
+    std::flat_map<TypeId, Column> columns_; // sorted by id: the keys are the signature
 
 public:
-    Archetype() { add<Entity>(); }
-
-    explicit Archetype(const Alloc_& alloc)
-        : alloc_(alloc) {
-        add<Entity>();
+    Archetype() { add(component_info_v<Entity>); }
+    explicit Archetype(const Allocator_& allocator)
+        : allocator_(allocator) {
+        add(component_info_v<Entity>);
     }
 
     Archetype(const Archetype&) = delete;
     Archetype& operator=(const Archetype&) = delete;
-
     Archetype(Archetype&& other) noexcept
-        : size_(other.size_)
-        , capacity_(other.capacity_)
-        , alloc_(std::move(other.alloc_))
+        : size_(std::exchange(other.size_, 0))
+        , capacity_(std::exchange(other.capacity_, 0))
+        , allocator_(std::move(other.allocator_))
         , columns_(std::move(other.columns_)) {
-        other.size_ = 0;
-        other.capacity_ = 0;
+        other.columns_.clear();
     }
-
     Archetype& operator=(Archetype&& other) noexcept {
-        if (this == &other) {
-            return *this;
+        if (this != &other) {
+            destroy_all();
+            size_ = std::exchange(other.size_, 0);
+            capacity_ = std::exchange(other.capacity_, 0);
+            allocator_ = std::move(other.allocator_);
+            columns_ = std::move(other.columns_);
+            other.columns_.clear();
         }
-        destroy_all();
-        size_ = other.size_;
-        capacity_ = other.capacity_;
-        alloc_ = std::move(other.alloc_);
-        columns_ = std::move(other.columns_);
-        other.size_ = 0;
-        other.capacity_ = 0;
         return *this;
     }
-
     ~Archetype() { destroy_all(); }
 
-    template <typename... Types_>
-    [[nodiscard]] static Archetype of(const Alloc_& alloc = Alloc_{}) {
-        static_assert((!std::same_as<Types_, Entity> && ...), "of: entity id is already a column");
-        Archetype archetype(alloc);
-        (archetype.template add<Types_>(), ...);
-        return archetype;
-    }
-
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
-
     [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
-
     [[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
-
     [[nodiscard]] std::size_t column_count() const noexcept { return columns_.size(); }
-
-    [[nodiscard]] Alloc_ get_allocator() const noexcept { return alloc_; }
-
+    [[nodiscard]] Allocator_ get_allocator() const noexcept { return allocator_; }
+    // Sorted type ids, including Entity's.
     [[nodiscard]] std::span<const TypeId> signature() const noexcept { return columns_.keys(); }
 
+    // An empty archetype with the same columns.
     [[nodiscard]] Archetype clone_empty() const {
-        Archetype out(alloc_);
-        for (const auto& [id, col] : columns_) {
-            if (id == bytee::ecs::type_id_v<Entity>) {
-                continue;
+        Archetype clone(allocator_);
+        for (const auto& [id, column] : columns_) {
+            if (id != type_id_v<Entity>) {
+                clone.columns_.emplace(id, Column{column.info()});
             }
-            Column copy;
-            copy.info = col.info;
-            out.columns_.emplace(id, copy);
         }
-        return out;
+        return clone;
     }
 
-    void reserve(std::size_t n) {
-        if (n > capacity_) {
-            grow_to(n);
+    void reserve(std::size_t capacity) {
+        if (capacity > capacity_) {
+            grow_to(capacity);
         }
     }
 
-    template <typename Type_>
-    void add() {
-        add(component_info<Type_>());
-    }
-
+    // Adds a column; existing rows default-construct the new component.
     void add(const ComponentInfo& info) {
-        const TypeId id = info.id;
-        BYTEE_ECS_ASSERT(!columns_.contains(id), "add: column already present");
-
-        Column col;
-        col.info = &info;
-
-        if (size_ > 0 && capacity_ == 0) {
-            capacity_ = size_;
-        }
+        BYTEE_ECS_ASSERT(!columns_.contains(info.id), "Archetype::add: column {:#x} already present", info.id);
+        Column column{info};
         if (capacity_ > 0) {
-            auto bytes = byte_alloc();
-            col.allocate(bytes, capacity_);
-            if (size_ > 0) {
-                if (!info.default_constructible()) {
-                    col.deallocate(bytes);
-                    BYTEE_ECS_ASSERT(false, "add: type is not default constructible");
-                }
-                for (std::size_t i = 0; i < size_; ++i) {
-                    col.default_construct_slot(i);
-                }
+            ByteAllocator bytes{allocator_};
+            column.allocate(bytes, capacity_);
+            for (std::size_t row = 0; row < size_; ++row) {
+                column.default_construct(row);
             }
         }
-
-        columns_.emplace(id, col);
-        check_buffers();
+        columns_.emplace(info.id, column);
     }
 
-    template <typename Type_>
-    void remove() {
-        remove(bytee::ecs::type_id_v<Type_>);
+    template <Component Component_>
+    void add() {
+        add(component_info_v<Component_>);
     }
 
+    // Removes a column (not Entity's), destroying its components.
     void remove(TypeId id) {
-        if (id == bytee::ecs::type_id_v<Entity>) {
-            BYTEE_ECS_ASSERT(false, "remove: cannot remove entity id");
-        }
-        auto it = columns_.find(id);
-        BYTEE_ECS_ASSERT(it != columns_.end(), "remove: missing column");
-        auto bytes = byte_alloc();
+        BYTEE_ECS_ASSERT(id != type_id_v<Entity>, "Archetype::remove: the Entity column cannot be removed");
+        const auto it = columns_.find(id);
+        BYTEE_ECS_ASSERT(it != columns_.end(), "Archetype::remove: no column {:#x}", id);
+        ByteAllocator bytes{allocator_};
         it->second.destroy_range(size_);
         it->second.deallocate(bytes);
         columns_.erase(it);
     }
 
+    template <Component Component_>
+    void remove() {
+        remove(type_id_v<Component_>);
+    }
+
     [[nodiscard]] bool contains(TypeId id) const noexcept { return columns_.contains(id); }
 
-    template <typename Type_>
+    template <class Component_>
     [[nodiscard]] bool contains() const noexcept {
-        return contains(bytee::ecs::type_id_v<Type_>);
+        return contains(type_id_v<Component_>);
     }
 
-    template <typename Type_>
-    [[nodiscard]] std::span<Type_> column() {
-        Column& col = raw_column(bytee::ecs::type_id_v<Type_>);
-        BYTEE_ECS_ASSERT(col.info->id == bytee::ecs::type_id_v<Type_>, "column: type id mismatch");
-        return {reinterpret_cast<Type_*>(col.data), size_};
+    template <Component Component_>
+    [[nodiscard]] std::span<Component_> column() {
+        return {reinterpret_cast<Component_*>(raw_column(type_id_v<Component_>).data()), size_};
     }
 
-    template <typename Type_>
-    [[nodiscard]] std::span<const Type_> column() const {
-        const Column& col = raw_column(bytee::ecs::type_id_v<Type_>);
-        BYTEE_ECS_ASSERT(col.info->id == bytee::ecs::type_id_v<Type_>, "column: type id mismatch");
-        return {reinterpret_cast<const Type_*>(col.data), size_};
+    template <Component Component_>
+    [[nodiscard]] std::span<const Component_> column() const {
+        return {reinterpret_cast<const Component_*>(raw_column(type_id_v<Component_>).data()), size_};
     }
-
-    [[nodiscard]] std::span<Entity> entities() { return column<Entity>(); }
 
     [[nodiscard]] std::span<const Entity> entities() const { return column<Entity>(); }
 
     [[nodiscard]] Column& raw_column(TypeId id) {
-        auto it = columns_.find(id);
-        BYTEE_ECS_ASSERT(it != columns_.end(), "raw_column: missing column");
+        const auto it = columns_.find(id);
+        BYTEE_ECS_ASSERT(it != columns_.end(), "Archetype: no column {:#x}", id);
         return it->second;
     }
 
     [[nodiscard]] const Column& raw_column(TypeId id) const {
-        auto it = columns_.find(id);
-        BYTEE_ECS_ASSERT(it != columns_.end(), "raw_column: missing column");
+        const auto it = columns_.find(id);
+        BYTEE_ECS_ASSERT(it != columns_.end(), "Archetype: no column {:#x}", id);
         return it->second;
     }
 
-    template <typename Type_>
-    [[nodiscard]] Type_& at(std::size_t row) {
-        BYTEE_ECS_ASSERT(row < size_, "at: row out of range");
-        return column<Type_>()[row];
+    template <Component Component_>
+    [[nodiscard]] Component_& at(std::size_t row) {
+        BYTEE_ECS_ASSERT(row < size_, "Archetype::at: row {} out of range [0, {})", row, size_);
+        return column<Component_>()[row];
     }
 
-    template <typename Type_>
-    [[nodiscard]] const Type_& at(std::size_t row) const {
-        BYTEE_ECS_ASSERT(row < size_, "at: row out of range");
-        return column<Type_>()[row];
+    template <Component Component_>
+    [[nodiscard]] const Component_& at(std::size_t row) const {
+        BYTEE_ECS_ASSERT(row < size_, "Archetype::at: row {} out of range [0, {})", row, size_);
+        return column<Component_>()[row];
     }
 
-    template <typename... Types_>
-    [[nodiscard]] ArchetypeView<Archetype, Types_...> view() {
-        return ArchetypeView<Archetype, Types_...>{*this};
+    template <class... Components_>
+    [[nodiscard]] ArchetypeView<Archetype, Components_...> view() {
+        return ArchetypeView<Archetype, Components_...>{*this};
     }
 
-    template <typename... Types_>
-    [[nodiscard]] ArchetypeView<const Archetype, Types_...> view() const {
-        return ArchetypeView<const Archetype, Types_...>{*this};
+    template <class... Components_>
+    [[nodiscard]] ArchetypeView<const Archetype, Components_...> view() const {
+        return ArchetypeView<const Archetype, Components_...>{*this};
     }
 
-    /// @brief Append a row. Writes id; other columns default-construct or stay uninit.
-    std::size_t push(Entity id) {
+    // Appends a row for `entity`: the other components are default-constructed, except `uninitialized` (whose slot
+    // the caller constructs right away). Returns the row.
+    std::size_t push(Entity entity, TypeId uninitialized = 0) {
         if (size_ == capacity_) {
             reserve(next_capacity(size_ + 1));
         }
-        for (auto it = columns_.begin(); it != columns_.end(); ++it) {
-            if (it->first == bytee::ecs::type_id_v<Entity>) {
-                *reinterpret_cast<Entity*>(it->second.slot(size_)) = id;
-            } else {
-                it->second.default_construct_slot(size_);
+        for (auto&& [id, column] : columns_) {
+            if (id == type_id_v<Entity>) {
+                std::construct_at(reinterpret_cast<Entity*>(column.slot(size_)), entity);
+            } else if (id != uninitialized) {
+                column.default_construct(size_);
             }
         }
-        check_buffers();
         return size_++;
     }
 
-    /// @brief Returns the entity id that was last (now at row, or the removed id).
-    Entity swap_remove_row(std::size_t row) {
-        BYTEE_ECS_ASSERT(row < size_, "swap_remove_row: row out of range");
+    // Removes `row` by moving the last row into it. Returns the entity that was last (now at `row`, or the removed
+    // one if it was last).
+    Entity swap_remove(std::size_t row) {
+        BYTEE_ECS_ASSERT(row < size_, "Archetype::swap_remove: row {} out of range [0, {})", row, size_);
         const Entity last = column<Entity>()[size_ - 1];
-        for (auto it = columns_.begin(); it != columns_.end(); ++it) {
-            it->second.swap_remove(row, size_);
+        for (auto&& [id, column] : columns_) {
+            column.swap_remove(row, size_);
         }
         --size_;
         return last;
     }
 
-    template <typename DstAlloc_>
-    Entity migrate_row(std::size_t row, Archetype<DstAlloc_>& dst, TypeId skip_column = {}) {
-        BYTEE_ECS_ASSERT(static_cast<const void*>(this) != static_cast<const void*>(&dst),
-                         "migrate_row: same archetype");
-        BYTEE_ECS_ASSERT(row < size_, "migrate_row: row out of range");
-
-        dst.reserve(dst.next_capacity(dst.size_ + 1));
-        for (auto it = dst.columns_.begin(); it != dst.columns_.end(); ++it) {
-            if (it->first == skip_column) {
+    // Moves `row` to a new row of `destination` (shared columns move, new ones default-construct except
+    // `uninitialized`), then removes it here like swap_remove(). Returns swap_remove()'s entity.
+    template <class OtherAllocator_>
+    Entity migrate(std::size_t row, Archetype<OtherAllocator_>& destination, TypeId uninitialized = 0) {
+        BYTEE_ECS_ASSERT(static_cast<const void*>(this) != static_cast<const void*>(&destination),
+                         "Archetype::migrate: source and destination are the same");
+        BYTEE_ECS_ASSERT(row < size_, "Archetype::migrate: row {} out of range [0, {})", row, size_);
+        destination.reserve(destination.next_capacity(destination.size_ + 1));
+        for (auto&& [id, column] : destination.columns_) {
+            if (id == uninitialized) {
                 continue;
             }
-            auto src = columns_.find(it->first);
-            if (src != columns_.end()) {
-                it->second.move_construct_slot(dst.size_, src->second, row);
+            if (const auto source = columns_.find(id); source != columns_.end()) {
+                column.move_construct(destination.size_, source->second, row);
             } else {
-                it->second.default_construct_slot(dst.size_);
+                column.default_construct(destination.size_);
             }
         }
-        ++dst.size_;
-        dst.check_buffers();
-        return swap_remove_row(row);
+        ++destination.size_;
+        return swap_remove(row);
     }
 
 private:
-    template <typename>
+    template <class>
     friend class Archetype;
 
-    using ByteAlloc_ = typename std::allocator_traits<Alloc_>::template rebind_alloc<std::byte>;
-
-    [[nodiscard]] ByteAlloc_ byte_alloc() const { return ByteAlloc_(alloc_); }
-
-    [[nodiscard]] std::size_t next_capacity(std::size_t needed) const {
-        std::size_t cap = capacity_ == 0 ? 1 : capacity_;
-        while (cap < needed) {
-            cap *= 2;
+    [[nodiscard]] std::size_t next_capacity(std::size_t needed) const noexcept {
+        std::size_t capacity = capacity_ == 0 ? 8 : capacity_;
+        while (capacity < needed) {
+            capacity *= 2;
         }
-        return cap;
+        return capacity;
     }
 
-    void grow_to(std::size_t new_cap) {
-        auto bytes = byte_alloc();
-        for (auto it = columns_.begin(); it != columns_.end(); ++it) {
-            Column neu;
-            neu.info = it->second.info;
-            neu.allocate(bytes, new_cap);
-            neu.relocate_range(it->second, size_);
-            it->second.deallocate(bytes);
-            it->second = neu;
+    void grow_to(std::size_t capacity) {
+        ByteAllocator bytes{allocator_};
+        for (auto&& [id, column] : columns_) {
+            Column grown{column.info()};
+            grown.allocate(bytes, capacity);
+            grown.relocate_from(column, size_);
+            column.deallocate(bytes);
+            column = grown;
         }
-        capacity_ = new_cap;
-        check_buffers();
+        capacity_ = capacity;
     }
 
-    void destroy_all() {
-        auto bytes = byte_alloc();
-        for (auto it = columns_.begin(); it != columns_.end(); ++it) {
-            it->second.destroy_range(size_);
-            it->second.deallocate(bytes);
+    void destroy_all() noexcept {
+        ByteAllocator bytes{allocator_};
+        for (auto&& [id, column] : columns_) {
+            column.destroy_range(size_);
+            column.deallocate(bytes);
         }
         columns_.clear();
         size_ = 0;
         capacity_ = 0;
     }
-
-    void check_buffers() const {
-        if (capacity_ == 0) {
-            return;
-        }
-        for (auto it = columns_.begin(); it != columns_.end(); ++it) {
-            BYTEE_ECS_ASSERT(it->second.data != nullptr, "archetype: column buffer is null");
-        }
-    }
 };
 
-template <typename... Types_, typename Alloc_ = std::allocator<std::byte>>
-[[nodiscard]] Archetype<Alloc_> make_archetype(const Alloc_& alloc = Alloc_{}) {
-    return Archetype<Alloc_>::template of<Types_...>(alloc);
+// An empty archetype with columns for `Components_` (and Entity).
+template <Component... Components_, class Allocator_ = std::allocator<std::byte>>
+    requires(!(std::same_as<Components_, Entity> || ...))
+[[nodiscard]] Archetype<Allocator_> make_archetype(const Allocator_& allocator = Allocator_{}) {
+    Archetype<Allocator_> archetype{allocator};
+    (archetype.template add<Components_>(), ...);
+    return archetype;
 }
 
 } // namespace bytee::ecs

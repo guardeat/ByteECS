@@ -70,13 +70,13 @@ public:
         static_assert(sizeof...(Types_) >= 1, "create: use create() for an empty entity");
         static_assert((!std::same_as<Types_, Entity> && ...), "create: entity id is already a column");
         const TypeId ids[] = {bytee::ecs::type_id_v<Entity>, bytee::ecs::type_id_v<Types_>...};
-        return spawn(ensure(ids, [this] { return archetype_type::template of<Types_...>(alloc_); }));
+        return spawn(ensure(ids, [this] { return make_archetype<Types_...>(alloc_); }));
     }
 
     void destroy(Entity id) {
         Location& loc = location(id);
         const size_type old_row = loc.row;
-        const Entity last = loc.archetype->swap_remove_row(old_row);
+        const Entity last = loc.archetype->swap_remove(old_row);
         if (last != id) {
             entities_.location(last).row = old_row;
         }
@@ -229,7 +229,7 @@ public:
             return;
         }
         const size_type old_row = loc.row;
-        const Entity last = loc.archetype->migrate_row(old_row, *dst, skip_column);
+        const Entity last = loc.archetype->migrate(old_row, *dst, skip_column);
         if (last != id) {
             entities_.location(last).row = old_row;
         }

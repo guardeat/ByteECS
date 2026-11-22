@@ -1,7 +1,7 @@
 #pragma once
 
 #include <bytee/ecs/archetype.hpp>
-#include <bytee/ecs/archeview.hpp>
+#include <bytee/ecs/archetype_view.hpp>
 #include <bytee/ecs/bulk.hpp>
 #include <bytee/ecs/component_info.hpp>
 #include <bytee/ecs/defer.hpp>

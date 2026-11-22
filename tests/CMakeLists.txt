@@ -7,6 +7,7 @@ add_executable(bytee_ecs_tests
     test_entity_slots.cpp
     test_signature_index.cpp
     test_smoke.cpp
+    test_storage.cpp
     test_type_id.cpp
 )
 target_include_directories(bytee_ecs_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -28,3 +29,5 @@ endfunction()
 
 bytee_ecs_add_death_test(bytee_ecs_assert_failure death/assert_failure.cpp
     "tests[/\\\\]death[/\\\\]assert_failure.cpp:8: in '[^']*main[^']*'.*condition: row < size.*message:   row 7 out of range [[]0, 4[)]")
+bytee_ecs_add_death_test(bytee_ecs_default_construct_without_value death/default_construct_without_value.cpp
+    "is not default-constructible: add it with a value")

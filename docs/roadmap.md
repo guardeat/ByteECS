@@ -14,7 +14,7 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
 - [x] **Step 3 — Containers.** `Entity` (index + generation), `detail::EntitySlots` (generational, replaces
   `sparse_vector`) and `detail::SignatureIndex` (was `inverted_map`), no exceptions; the pool uses them (stale
   handles are detected). Tests.
-- [ ] **Step 4 — Storage.** `ComponentInfo`, `Column`, `Archetype`, `ArchetypeView`. Lifetime-counting tests
+- [x] **Step 4 — Storage.** `ComponentInfo`, `Column`, `Archetype`, `ArchetypeView`. Lifetime-counting tests
   (non-trivial, over-aligned, move-only components).
 - [ ] **Step 5 — World.** `Pool` becomes `World`; create / destroy / attach / emplace / detach / get / try_get / has;
   internals private. Tests.
