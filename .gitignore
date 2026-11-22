@@ -1,7 +1,18 @@
+# Build output
+/build/
+compile_commands.json
+
+# IDEs
+.vscode/
+.idea/
+.vs/
+CMakeUserPresets.json
+
+# OS
+.DS_Store
+
 # local only — not published
 main.cpp
 bench
 compile_flags.txt
 .clangd
-.clang-format
-.DS_Store

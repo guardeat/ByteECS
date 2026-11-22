@@ -1,0 +1,29 @@
+# BECS — Roadmap
+
+One step per prompt. Each step: plan → implement → from-scratch build of every preset, tests, benchmarks build
+(zero noise) → one commit. The goal: the original ByteECS restyled to ByteEngine conventions (namespace
+`bytee::ecs`), with generational entities, a real build, tests and benchmarks.
+
+- [x] **Step 0 — Rules & design.** `CLAUDE.md`, `docs/architecture.md`, `docs/roadmap.md`. Decisions: names
+  `World` / `Query` / `Commands` / `Entity`; standalone header-only; C++23 (keeps `std::flat_map`).
+- [ ] **Step 1 — Build system.** CMake (INTERFACE target `bytee::ecs`), presets (debug / release / asan / tsan),
+  warnings as errors, LTO, sanitizers, `.clang-format` + `format` / `format_check`, doctest harness, the original
+  sources moved to `include/bytee/ecs/` and compiling cleanly.
+- [ ] **Step 2 — Foundations.** `config.hpp` (`BYTEE_ECS_ASSERT` with formatted messages, `BYTEE_ECS_ASSERTS`),
+  `type_id.hpp`, `detail/fnv1a.hpp`. Tests.
+- [ ] **Step 3 — Containers.** `detail::EntitySlots` (generational, replaces `sparse_vector`) and
+  `detail::SignatureIndex` (was `inverted_map`), no exceptions. Tests.
+- [ ] **Step 4 — Storage.** `ComponentInfo`, `Column`, `Archetype`, `ArchetypeView`. Lifetime-counting tests
+  (non-trivial, over-aligned, move-only components).
+- [ ] **Step 5 — World.** `Entity` with generations; create / destroy / attach / emplace / detach / get / try_get /
+  has; internals private. Tests including stale handles.
+- [ ] **Step 6 — Queries.** `Query` with `with` / `without`, `each`, range-for, const access. Tests.
+- [ ] **Step 7 — Bulk & commands.** Tests including commands on entities destroyed before `flush`.
+- [ ] **Step 8 — Benchmarks & docs.** Published benchmarks (create / attach / detach / destroy / iterate), compared
+  with the original; README rewritten for the new API.
+
+## Later
+- Archetype transition edge cache (measure first)
+- Chunked archetype storage (fixed-size blocks) for better allocation behaviour with many archetypes
+- Parallel `each` over archetypes / row ranges
+- Packaging: `install()` + `find_package(BECS)`, like ByteRender step 19

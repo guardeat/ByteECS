@@ -1,0 +1,98 @@
+# BECS — Architecture
+
+## 1. Goals
+- **Fast iteration**: components stored structure-of-arrays per archetype; a query walks contiguous arrays.
+- **Fast structural changes**: archetype transitions are cached lookups; bulk operations amortize them; deferred
+  commands make changes safe during iteration.
+- **Safe handles**: an entity handle carries a generation, so a stale handle is detected instead of silently
+  addressing a newer entity.
+- **Header-only, dependency-free, C++23**, ByteEngine conventions (namespace `bytee::ecs`, `BYTEE_ECS_` macros).
+
+## 2. Layout
+```
+include/bytee/ecs/
+  ecs.hpp              umbrella header
+  config.hpp           BYTEE_ECS_ASSERT and build switches
+  type_id.hpp          compile-time TypeId (FNV-1a of the type name) and type_name<T>()
+  entity.hpp           Entity handle (index + generation)
+  component_info.hpp   per-type size, alignment, lifecycle function pointers
+  column.hpp           one type-erased component array
+  archetype.hpp        the columns of one component signature (SoA)
+  archetype_view.hpp   typed iteration over one archetype
+  world.hpp            entities, archetypes, attach / detach / get / has
+  query.hpp            iteration over every matching archetype, with() / without()
+  bulk.hpp             many structural changes at once
+  commands.hpp         deferred structural changes (safe during iteration)
+  detail/
+    entity_slots.hpp   generational entity index -> location, with a free list
+    signature_index.hpp signature -> archetype map with an inverted index for superset queries
+    fnv1a.hpp          compile-time hashing
+tests/                 doctest unit tests (one file per header)
+benchmarks/            micro-benchmarks
+```
+
+## 3. Entities
+- `Entity { uint32_t index; uint32_t generation; }` — 8 bytes, comparable, hashable. `Entity{}` is invalid.
+- `detail::EntitySlots` maps an index to `{archetype, row, generation}`. Destroying an entity bumps the slot's
+  generation and pushes the index on a free list; `create()` reuses free indices (LIFO, cache-warm).
+- `world.contains(entity)` is true only while the generation matches. Every accessor asserts it in Debug.
+- Replaces the original `sparse_vector` (64-slot chunks tracked in a `std::map` of bitsets): the slot array is
+  dense and needs no map lookup on the hot path.
+
+## 4. Components and storage
+- A component is any `std::destructible`, move-constructible type (concept `Component`). `Entity` itself is an
+  implicit column of every archetype.
+- `ComponentInfo` (compile-time per type): `TypeId`, size, alignment, and function pointers for copy / move /
+  destroy / default-construct — **null when the operation is trivial** (then `memcpy` or nothing).
+- `Column`: one aligned, type-erased array (`std::byte*`), allocated through the world's allocator.
+- `Archetype`: equal-length columns for one sorted signature, kept in a `std::flat_map<TypeId, Column>`
+  (signatures are short; the flat map keeps lookups cache-friendly). Rows are removed by swap-with-last.
+- Moving an entity to another archetype (attach / detach) moves the shared columns, default-constructs or
+  constructs the new one in place (`emplace`), and destroys the removed one.
+- A component type that is not default-constructible can only be added with a value (`attach(e, value)`,
+  `emplace<T>(e, args...)`); adding it without a value asserts (the original silently left trivially destructible
+  ones uninitialized).
+
+## 5. World
+```cpp
+bytee::ecs::World world;
+const Entity player = world.create<Position, Velocity>();
+world.emplace<Health>(player, 100);
+world.get<Position>(player).x += 1.0f;
+world.detach<Velocity>(player);
+world.destroy(player);
+```
+- Owns archetypes (`detail::SignatureIndex`) and entity slots. Archetype transitions (`+T`, `-T`) are found by
+  signature lookup; a transition edge cache is a measured-later optimization.
+- Public API: `create`, `destroy`, `contains`, `attach`, `emplace`, `detach`, `get`, `try_get`, `has`, `query`,
+  `each`, `bulk`, `commands`, `size`, `reserve`. Archetype lookup, spawning and relocation are private (the views,
+  bulk and commands are friends).
+- Movable (archetype addresses are stable across moves: the index owns them), not copyable.
+
+## 6. Queries
+```cpp
+world.each<Position, const Velocity>([](Position& p, const Velocity& v) { p.x += v.x; });
+for (auto [entity, position] : world.query<Entity, Position>().without<Frozen>()) { ... }
+```
+- `world.query<T...>()` collects the archetypes whose signature contains all `T` (inverted index: intersect the
+  posting lists, smallest first). `with<U...>()` / `without<U...>()` filter archetypes without adding columns.
+- `each(fn)` binds one pointer per column per archetype, then loops rows — the fastest path. Range-for yields
+  tuples of references.
+- `const T` in the type list gives read-only access.
+- Structural changes during iteration are not allowed (asserted in Debug); use `commands()`.
+
+## 7. Bulk and commands
+- `world.bulk()`: create `n` entities, attach / detach / destroy many at once — one archetype lookup per batch.
+- `world.commands()`: records destroy / detach / attach / emplace with values stored in an aligned payload buffer;
+  `world.flush()` applies them in a defined order (destroys, then detaches, then attaches). Commands targeting
+  entities destroyed in the meantime are skipped.
+
+## 8. Errors, threading
+- Never throws (containers included). Programmer errors: `BYTEE_ECS_ASSERT` (Debug by default).
+- Not thread-safe for structural changes. Concurrent read-only queries on a world nobody mutates are safe.
+
+## 9. Build and testing
+- CMake target `bytee::ecs` (INTERFACE, header-only, C++23). Presets: `debug`, `release`, `asan`, `tsan`.
+- Tests: doctest, one test file per header; lifetime tests count constructions / destructions of non-trivial
+  components so leaks and double destruction fail tests; ASan+UBSan and TSan presets.
+- Benchmarks: create / attach / detach / destroy / iterate at 1M entities, compared before and after changes.
