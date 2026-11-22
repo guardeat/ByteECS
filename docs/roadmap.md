@@ -19,7 +19,7 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
 - [x] **Step 5 — World.** `Pool` becomes `World`; create / destroy / attach / emplace / detach / get / try_get / has;
   internals private. Tests.
 - [x] **Step 6 — Queries.** `Query` with `with` / `without`, `each`, range-for, const access. Tests.
-- [ ] **Step 7 — Bulk & commands.** Tests including commands on entities destroyed before `flush`.
+- [x] **Step 7 — Bulk & commands.** Tests including commands on entities destroyed before `flush`.
 - [ ] **Step 8 — Benchmarks & docs.** Published benchmarks (create / attach / detach / destroy / iterate), compared
   with the original; README rewritten for the new API.
 

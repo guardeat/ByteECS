@@ -83,9 +83,11 @@ for (auto [entity, position] : world.query<Entity, Position>().without<Frozen>()
 
 ## 7. Bulk and commands
 - `world.bulk()`: create `n` entities, attach / detach / destroy many at once — one archetype lookup per batch.
-- `world.commands()`: records destroy / detach / attach / emplace with values stored in an aligned payload buffer;
-  `world.flush()` applies them in a defined order (destroys, then detaches, then attaches). Commands targeting
-  entities destroyed in the meantime are skipped.
+- `world.commands()`: records destroy / detach / attach / emplace. Values are constructed at once in a payload arena
+  (aligned blocks that never move — a growing byte vector would relocate them with `memcpy`, which breaks types that
+  point into themselves, and only aligned them to 16 bytes); `world.flush()` applies every detach, then every attach,
+  then every destroy, each group in recording order. Commands for entities destroyed in the meantime, and attaches of
+  a component the entity already has, are skipped and their values destroyed.
 
 ## 8. Errors, threading
 - Never throws (containers included). Programmer errors: `BYTEE_ECS_ASSERT` (Debug by default).

@@ -2,6 +2,8 @@ bytee_ecs_fetch_doctest()
 
 add_executable(bytee_ecs_tests
     main.cpp
+    test_bulk.cpp
+    test_commands.cpp
     test_config.cpp
     test_config_disabled.cpp
     test_entity_slots.cpp
@@ -36,4 +38,4 @@ bytee_ecs_add_death_test(bytee_ecs_default_construct_without_value death/default
 bytee_ecs_add_death_test(bytee_ecs_destroyed_entity death/destroyed_entity.cpp
     "invalid or destroyed entity [(]0, 1[)]")
 bytee_ecs_add_death_test(bytee_ecs_change_during_each death/change_during_each.cpp
-    "structural change during each[(][)]: use defer[(][)] and flush[(][)] afterwards")
+    "structural change during each[(][)]: use commands[(][)] and flush[(][)] afterwards")

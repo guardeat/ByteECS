@@ -33,9 +33,8 @@ TEST_CASE("Entities move through archetypes and are found by queries") {
     CHECK(pool.get<Position>(moving).x == doctest::Approx(1.0f));
     CHECK(pool.get<Position>(still).x == doctest::Approx(0.0f));
 
-    auto commands = pool.defer();
-    commands.destroy(still);
-    commands.flush();
+    pool.commands().destroy(still);
+    pool.flush();
     CHECK_FALSE(pool.contains(still));
     CHECK(pool.size() == 1);
 }
