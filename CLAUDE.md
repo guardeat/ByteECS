@@ -26,7 +26,7 @@ required. **Performance is a primary goal.**
 1. **Header-only and dependency-free.** Only the C++ standard library. Tests and benchmarks may use pinned
    third-party code (doctest), never the library itself.
 2. Layering: `meta` (type ids) ← `container` ← storage (`ComponentInfo`, `Column`, `Archetype`) ← `World`
-   ← `Query` / `Bulk` / `Commands` ← user code. Lower layers never include higher ones.
+   ← `Query` / `Bulk` / `Defer` ← user code. Lower layers never include higher ones.
 3. **No static classes, no singletons, no global mutable state.** Every object is an instance; compile-time
    constants (type ids, component info) are the only "globals".
 4. Entities are generational handles (`Entity`: index + generation). A destroyed entity's handle never refers to a

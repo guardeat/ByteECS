@@ -3,7 +3,7 @@
 ## 1. Goals
 - **Fast iteration**: components stored structure-of-arrays per archetype; a query walks contiguous arrays.
 - **Fast structural changes**: archetype transitions are cached lookups; bulk operations amortize them; deferred
-  commands make changes safe during iteration.
+  changes (`defer()`) are safe during iteration.
 - **Safe handles**: an entity handle carries a generation, so a stale handle is detected instead of silently
   addressing a newer entity.
 - **Header-only, dependency-free, C++23**, ByteEngine conventions (namespace `bytee::ecs`, `BYTEE_ECS_` macros).
@@ -22,7 +22,7 @@ include/bytee/ecs/
   world.hpp            entities, archetypes, attach / detach / get / has
   query.hpp            iteration over every matching archetype, with() / without()
   bulk.hpp             many structural changes at once
-  commands.hpp         deferred structural changes (safe during iteration)
+  defer.hpp            deferred structural changes (safe during iteration)
   detail/
     entity_slots.hpp   generational entity index -> location, with a free list
     signature_index.hpp signature -> archetype map with an inverted index for superset queries
@@ -66,8 +66,8 @@ world.destroy(player);
 - Owns archetypes (`detail::SignatureIndex`) and entity slots. Archetype transitions (`+T`, `-T`) are found by
   signature lookup; a transition edge cache is a measured-later optimization.
 - Public API: `create`, `destroy`, `contains`, `attach`, `emplace`, `detach`, `get`, `try_get`, `has`, `query`,
-  `each`, `bulk`, `commands`, `size`, `reserve`. Archetype lookup, spawning and relocation are private (the views,
-  bulk and commands are friends).
+  `each`, `bulk`, `defer`, `flush`, `size`, `reserve`. Archetype lookup, spawning and relocation are private (`Bulk`
+  is a friend; `flush` applies the deferred changes).
 - Movable (archetype addresses are stable across moves: the index owns them), not copyable.
 
 ## 6. Queries
@@ -80,14 +80,14 @@ for (auto [entity, position] : world.query<Entity, Position>().without<Frozen>()
 - `each(fn)` binds one pointer per column per archetype, then loops rows — the fastest path. Range-for yields
   tuples of references.
 - `const T` in the type list gives read-only access.
-- Structural changes during iteration are not allowed (asserted in Debug); use `commands()`.
+- Structural changes during `each` are not allowed (asserted in Debug); use `defer()`.
 
-## 7. Bulk and commands
+## 7. Bulk and deferred changes
 - `world.bulk()`: create `n` entities, attach / detach / destroy many at once — one archetype lookup per batch.
-- `world.commands()`: records destroy / detach / attach / emplace. Values are constructed at once in a payload arena
+- `world.defer()` returns a `Defer` that records destroy / detach / attach / emplace. Values are constructed at once in a payload arena
   (aligned blocks that never move — a growing byte vector would relocate them with `memcpy`, which breaks types that
-  point into themselves, and only aligned them to 16 bytes); `world.flush()` applies every detach, then every attach,
-  then every destroy, each group in recording order. Commands for entities destroyed in the meantime, and attaches of
+  point into themselves, and only aligned them to 16 bytes); `flush()` (on the `Defer` or the world) applies every detach, then every attach,
+  then every destroy, each group in recording order. Changes for entities destroyed in the meantime, and attaches of
   a component the entity already has, are skipped and their values destroyed.
 
 ## 8. Errors, threading

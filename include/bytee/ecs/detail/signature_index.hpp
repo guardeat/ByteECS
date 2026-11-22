@@ -2,8 +2,7 @@
 
 // Maps component signatures (sets of TypeId, stored sorted) to values (archetypes), with an inverted index from each
 // type to the signatures containing it, for fast superset queries ("every archetype with Position and Velocity").
-// Values have stable addresses for the lifetime of the index (also across moves of the index). Replaces the
-// original inverted_map (generic over element types, and throwing from erase).
+// Values have stable addresses for the lifetime of the index, also across moves of the index.
 
 #include <bytee/ecs/type_id.hpp>
 

@@ -13,9 +13,9 @@
 
 #include <bytee/ecs/archetype.hpp>
 #include <bytee/ecs/bulk.hpp>
-#include <bytee/ecs/commands.hpp>
 #include <bytee/ecs/component_info.hpp>
 #include <bytee/ecs/config.hpp>
+#include <bytee/ecs/defer.hpp>
 #include <bytee/ecs/detail/entity_slots.hpp>
 #include <bytee/ecs/detail/signature_index.hpp>
 #include <bytee/ecs/entity.hpp>
@@ -52,7 +52,7 @@ private:
     [[no_unique_address]] Allocator_ allocator_{};
     detail::SignatureIndex<ArchetypeType> archetypes_;
     detail::EntitySlots<Location> entities_;
-    detail::CommandQueue commands_;
+    detail::DeferQueue deferred_;
     int iterating_ = 0; // > 0 while each() runs: structural changes are not allowed then
 
 public:
@@ -82,6 +82,7 @@ public:
         return spawn(find_or_create(signature, [this] { return make_archetype<Components_...>(allocator_); }));
     }
 
+    // Destroys the entity and its components; its handle (and every copy of it) becomes stale.
     void destroy(Entity entity) {
         assert_not_iterating();
         Location& location = entities_.location(entity);
@@ -132,6 +133,7 @@ public:
         relocate(entity, location, without_component(location.archetype, type_id_v<Component_>));
     }
 
+    // The entity's `Component_`. The entity must be alive and have it (see try_get()).
     template <Component Component_>
     [[nodiscard]] Component_& get(Entity entity) {
         const Location& location = entities_.location(entity);
@@ -162,6 +164,7 @@ public:
         return const_cast<BasicWorld&>(*this).template try_get<Component_>(entity);
     }
 
+    // Whether the entity has `Component_`. The entity must be alive.
     template <class Component_>
     [[nodiscard]] bool has(Entity entity) const {
         return entities_.location(entity).archetype->template contains<Component_>();
@@ -181,7 +184,7 @@ public:
     }
 
     // Calls `function(components...)` for every entity that has all `Components_` (`const T` for read-only).
-    // Structural changes inside `function` are not allowed: record them with commands() and flush() afterwards.
+    // Structural changes inside `function` are not allowed: record them with defer() and flush() afterwards.
     template <class... Components_, class Function_>
     void each(Function_&& function) {
         ++iterating_;
@@ -197,14 +200,14 @@ public:
     // Many structural changes at once (see Bulk).
     [[nodiscard]] Bulk<BasicWorld> bulk() noexcept { return Bulk<BasicWorld>{*this}; }
 
-    // Records structural changes for the next flush(), e.g. while iterating (see Commands).
-    [[nodiscard]] Commands commands() noexcept { return Commands{commands_}; }
+    // Records structural changes for the next flush(), e.g. while iterating (see Defer).
+    [[nodiscard]] Defer<BasicWorld> defer() noexcept { return Defer<BasicWorld>{*this, deferred_}; }
 
-    // Applies recorded commands: every detach, then every attach, then every destroy (each in recording order).
-    // Commands for entities no longer alive, and attaches of components already present, are skipped.
+    // Applies the deferred changes: every detach, then every attach, then every destroy (each in recording order).
+    // Changes for entities no longer alive, and attaches of components already present, are skipped.
     void flush() {
         assert_not_iterating();
-        for (const detail::CommandQueue::Detach& command : commands_.detaches()) {
+        for (const detail::DeferQueue::Detach& command : deferred_.detaches()) {
             if (!entities_.contains(command.entity)) {
                 continue;
             }
@@ -213,9 +216,9 @@ public:
                 relocate(command.entity, location, without_component(location.archetype, command.component));
             }
         }
-        const auto& attaches = commands_.attaches();
+        const auto& attaches = deferred_.attaches();
         for (std::size_t index = 0; index < attaches.size(); ++index) {
-            const detail::CommandQueue::Attach& command = attaches[index];
+            const detail::DeferQueue::Attach& command = attaches[index];
             if (!entities_.contains(command.entity)) {
                 continue; // the recorded value is destroyed by clear()
             }
@@ -239,14 +242,14 @@ public:
             if (info.destroy != nullptr) {
                 info.destroy(command.value);
             }
-            commands_.consume(index);
+            deferred_.consume(index);
         }
-        for (const Entity entity : commands_.destroys()) {
+        for (const Entity entity : deferred_.destroys()) {
             if (entities_.contains(entity)) {
                 destroy(entity);
             }
         }
-        commands_.clear();
+        deferred_.clear();
     }
 
 private:
@@ -254,7 +257,7 @@ private:
     friend class Bulk;
 
     void assert_not_iterating() const noexcept {
-        BYTEE_ECS_ASSERT(iterating_ == 0, "structural change during each(): use commands() and flush() afterwards");
+        BYTEE_ECS_ASSERT(iterating_ == 0, "structural change during each(): use defer() and flush() afterwards");
     }
 
     [[nodiscard]] Location& location(Entity entity) { return entities_.location(entity); }

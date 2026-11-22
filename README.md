@@ -25,11 +25,11 @@ for (auto [entity, health] : world.query<bytee::ecs::Entity, Health>().without<V
     health.points += 1;                      // entities with Health but no Velocity
 }
 
-auto commands = world.commands();            // structural changes while iterating
+auto deferred = world.defer();               // structural changes while iterating
 world.each<bytee::ecs::Entity, const Health>([&](bytee::ecs::Entity e, const Health& h) {
-    if (h.points <= 0) commands.destroy(e);
+    if (h.points <= 0) deferred.destroy(e);
 });
-world.flush();
+deferred.flush();                            // or world.flush()
 
 auto bulk = world.bulk();                    // many entities at once
 const std::vector<bytee::ecs::Entity> bullets = bulk.create<Position, Velocity>(1000);
@@ -45,7 +45,7 @@ bool alive = world.contains(player);         // false — and stays false even w
   refers to a later entity that reuses the slot; `try_get` returns null for it, accessors assert in Debug.
 - **Queries** across all matching archetypes, with `with<...>()` / `without<...>()` filters, `each` and range-for;
   `const T` for read-only access.
-- **Commands** (`commands()` + `flush()`) for safe structural changes while iterating; recorded values live in stable,
+- **Defer** (`defer()` + `flush()`) for safe structural changes while iterating; recorded values live in stable,
   aligned storage until applied.
 - **Bulk** create / attach / emplace_with / detach / destroy with one archetype lookup per batch.
 - **Checks at compile time** where possible (missing default constructors), `BYTEE_ECS_ASSERT` in Debug for the rest
@@ -91,7 +91,7 @@ cmake --preset release && cmake --build --preset release && ./build/release/bin/
 
 ## Layout
 ```
-include/bytee/ecs/   world.hpp, entity.hpp, query.hpp, commands.hpp, bulk.hpp, archetype.hpp, column.hpp, ...
+include/bytee/ecs/   world.hpp, entity.hpp, query.hpp, defer.hpp, bulk.hpp, archetype.hpp, column.hpp, ...
 include/bytee/ecs/detail/   entity_slots.hpp, signature_index.hpp, payload_arena.hpp, type_name.hpp, fnv1a.hpp
 tests/               doctest unit tests and death tests
 benchmarks/          micro-benchmarks

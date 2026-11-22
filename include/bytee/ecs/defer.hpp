@@ -1,16 +1,16 @@
 #pragma once
 
-// Structural changes recorded for later: safe while iterating (each() / queries), applied by world.flush().
+// Deferred structural changes: recorded while iterating (each() / queries), applied by flush().
 //
-//     auto commands = world.commands();
+//     auto deferred = world.defer();
 //     world.each<Entity, const Health>([&](Entity entity, const Health& health) {
 //         if (health.points <= 0) {
-//             commands.destroy(entity);
+//             deferred.destroy(entity);
 //         }
 //     });
-//     world.flush();
+//     deferred.flush(); // or world.flush()
 //
-// flush() applies all detaches, then all attaches, then all destroys, each group in recording order. Commands for
+// flush() applies all detaches, then all attaches, then all destroys, each group in recording order. Changes for
 // entities that died in the meantime are skipped (their values destroyed), and so are attaches of a component the
 // entity already has (the first one recorded wins).
 
@@ -30,13 +30,13 @@ namespace bytee::ecs {
 
 namespace detail {
 
-// The recorded commands of a world.
-class CommandQueue {
+// The changes recorded on a world, waiting for flush().
+class DeferQueue {
 public:
     struct Attach {
         Entity entity;
         const ComponentInfo* info = nullptr;
-        std::byte* value = nullptr; // constructed in the arena; null: default-construct
+        std::byte* value = nullptr; // constructed in the arena; null: default-construct at flush()
     };
 
     struct Detach {
@@ -51,11 +51,11 @@ private:
     PayloadArena values_;
 
 public:
-    CommandQueue() = default;
-    CommandQueue(const CommandQueue&) = delete;
-    CommandQueue& operator=(const CommandQueue&) = delete;
-    CommandQueue(CommandQueue&&) noexcept = default;
-    CommandQueue& operator=(CommandQueue&& other) noexcept {
+    DeferQueue() = default;
+    DeferQueue(const DeferQueue&) = delete;
+    DeferQueue& operator=(const DeferQueue&) = delete;
+    DeferQueue(DeferQueue&&) noexcept = default;
+    DeferQueue& operator=(DeferQueue&& other) noexcept {
         if (this != &other) {
             clear();
             detaches_ = std::move(other.detaches_);
@@ -65,7 +65,7 @@ public:
         }
         return *this;
     }
-    ~CommandQueue() { clear(); }
+    ~DeferQueue() { clear(); }
 
     template <Component Component_, class... Args_>
     void attach(Entity entity, Args_&&... args) {
@@ -89,34 +89,36 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return detaches_.size() + attaches_.size() + destroys_.size(); }
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
 
-    // Drops every command, destroying recorded values that were not consumed.
+    // Drops every recorded change, destroying recorded values that were not consumed.
     void clear() noexcept {
         for (const Attach& attach : attaches_) {
             if (attach.value != nullptr && attach.info->destroy != nullptr) {
                 attach.info->destroy(attach.value);
             }
         }
-        // After a flush the consumed values are already destroyed: forget them without destroying again.
         detaches_.clear();
         attaches_.clear();
         destroys_.clear();
         values_.clear();
     }
 
-    // Marks a recorded value as consumed (moved into the world and destroyed), so clear() skips it.
+    // Marks a recorded value as consumed (moved into the world and destroyed), so clear() does not destroy it again.
     void consume(std::size_t attach_index) noexcept { attaches_[attach_index].value = nullptr; }
 };
 
 } // namespace detail
 
 // Records structural changes on a world for its next flush(). Cheap to copy; valid as long as the world.
-class Commands {
+template <class World_>
+class Defer {
 private:
-    detail::CommandQueue* queue_ = nullptr;
+    World_* world_ = nullptr;
+    detail::DeferQueue* queue_ = nullptr;
 
 public:
-    explicit Commands(detail::CommandQueue& queue) noexcept
-        : queue_(&queue) {}
+    Defer(World_& world, detail::DeferQueue& queue) noexcept
+        : world_(&world)
+        , queue_(&queue) {}
 
     // Adds `Component_` constructed from `args` (the value is built now and moved into the world at flush()).
     template <Component Component_, class... Args_>
@@ -150,6 +152,8 @@ public:
     [[nodiscard]] bool empty() const noexcept { return queue_->empty(); }
     // Drops everything recorded so far.
     void clear() noexcept { queue_->clear(); }
+    // Applies everything recorded on the world (same as world.flush()).
+    void flush() { world_->flush(); }
 };
 
 } // namespace bytee::ecs

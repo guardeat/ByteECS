@@ -21,30 +21,31 @@ struct Velocity {
 } // namespace
 
 TEST_CASE("Entities move through archetypes and are found by queries") {
-    ecs::World pool;
-    const ecs::Entity moving = pool.create<Position, Velocity>();
-    const ecs::Entity still = pool.create<Position>();
-    pool.get<Velocity>(moving) = {1.0f, 2.0f};
+    ecs::World world;
+    const ecs::Entity moving = world.create<Position, Velocity>();
+    const ecs::Entity still = world.create<Position>();
+    world.get<Velocity>(moving) = {1.0f, 2.0f};
 
-    pool.each<Position, Velocity>([](Position& position, const Velocity& velocity) {
+    world.each<Position, Velocity>([](Position& position, const Velocity& velocity) {
         position.x += velocity.x;
         position.y += velocity.y;
     });
-    CHECK(pool.get<Position>(moving).x == doctest::Approx(1.0f));
-    CHECK(pool.get<Position>(still).x == doctest::Approx(0.0f));
+    CHECK(world.get<Position>(moving).x == doctest::Approx(1.0f));
+    CHECK(world.get<Position>(still).x == doctest::Approx(0.0f));
 
-    pool.commands().destroy(still);
-    pool.flush();
-    CHECK_FALSE(pool.contains(still));
-    CHECK(pool.size() == 1);
+    auto deferred = world.defer();
+    deferred.destroy(still);
+    deferred.flush();
+    CHECK_FALSE(world.contains(still));
+    CHECK(world.size() == 1);
 }
 
 TEST_CASE("A destroyed entity's handle never refers to a later entity") {
-    ecs::World pool;
-    const ecs::Entity old = pool.create<Position>();
-    pool.destroy(old);
-    const ecs::Entity reused = pool.create<Position>();
+    ecs::World world;
+    const ecs::Entity old = world.create<Position>();
+    world.destroy(old);
+    const ecs::Entity reused = world.create<Position>();
     CHECK(reused.index == old.index);
-    CHECK_FALSE(pool.contains(old));
-    CHECK(pool.contains(reused));
+    CHECK_FALSE(world.contains(old));
+    CHECK(world.contains(reused));
 }

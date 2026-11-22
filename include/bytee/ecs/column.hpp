@@ -60,6 +60,7 @@ public:
         allocation_bytes_ = 0;
     }
 
+    // Default-constructs slot `index`; asserts for component types that are not default-constructible.
     void default_construct(std::size_t index) {
         BYTEE_ECS_ASSERT(info_->is_default_constructible(),
                          "component with type id {:#x} is not default-constructible: add it with a value", info_->id);

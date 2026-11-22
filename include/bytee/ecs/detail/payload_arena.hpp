@@ -1,8 +1,8 @@
 #pragma once
 
-// Stable, aligned storage for values recorded by Commands until flush(). Values are constructed in place and never
-// move (a growing byte vector would relocate them with memcpy, which breaks types that point into themselves, such as
-// some std::string implementations). Blocks are kept and reused after clear().
+// Stable, aligned storage for values recorded by Defer until flush(). Values are constructed in place and never move:
+// relocating them with memcpy would break types that point into themselves (such as some std::string
+// implementations). Blocks are kept and reused after clear().
 
 #include <bytee/ecs/config.hpp>
 

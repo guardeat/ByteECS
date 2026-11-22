@@ -1,11 +1,11 @@
 #pragma once
 
-// Entity bookkeeping: one slot per entity index, holding the entity's location and generation. Freed indices are
-// reused last-in-first-out (their slots are still warm in cache). Replaces the original sparse_vector: the slots are
-// a dense array, so lookups need no map and no bitset scan.
+// Entity bookkeeping: one slot per entity index, holding the entity's location and generation, in a dense array (a
+// lookup is a bounds check and a generation compare). Freed indices are reused last-in-first-out: their slots are
+// still warm in cache.
 //
 // The slot type carries the generation itself (a `uint32_t generation` member, managed here), so it can share the
-// location's padding: the world's slot is 16 bytes, and random entity lookups touch less memory.
+// location's padding: the world's slot is 16 bytes, which keeps random entity lookups cache-friendly.
 
 #include <bytee/ecs/config.hpp>
 #include <bytee/ecs/entity.hpp>

@@ -5,7 +5,8 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
 `bytee::ecs`), with generational entities, a real build, tests and benchmarks.
 
 - [x] **Step 0 — Rules & design.** `CLAUDE.md`, `docs/architecture.md`, `docs/roadmap.md`. Decisions: names
-  `World` / `Query` / `Commands` / `Entity`; standalone header-only; C++23 (keeps `std::flat_map`).
+  `World` / `Query` / `Entity` (`Defer` keeps its original name); standalone header-only; C++23 (keeps
+  `std::flat_map`).
 - [x] **Step 1 — Build system.** CMake (INTERFACE target `bytee::ecs`), presets (debug / release / asan / tsan),
   warnings as errors, LTO, sanitizers, `.clang-format` + `format` / `format_check`, doctest harness, the original
   sources moved to `include/bytee/ecs/` and compiling cleanly.
@@ -19,7 +20,7 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
 - [x] **Step 5 — World.** `Pool` becomes `World`; create / destroy / attach / emplace / detach / get / try_get / has;
   internals private. Tests.
 - [x] **Step 6 — Queries.** `Query` with `with` / `without`, `each`, range-for, const access. Tests.
-- [x] **Step 7 — Bulk & commands.** Tests including commands on entities destroyed before `flush`.
+- [x] **Step 7 — Bulk & defer.** Tests including deferred changes on entities destroyed before `flush`.
 - [x] **Step 8 — Benchmarks & docs.** Published benchmarks (create / attach / detach / destroy / iterate), compared
   with the original; README rewritten for the new API.
 
