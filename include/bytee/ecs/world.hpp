@@ -19,7 +19,7 @@
 #include <bytee/ecs/detail/entity_slots.hpp>
 #include <bytee/ecs/detail/signature_index.hpp>
 #include <bytee/ecs/entity.hpp>
-#include <bytee/ecs/poolview.hpp>
+#include <bytee/ecs/query.hpp>
 #include <bytee/ecs/type_id.hpp>
 
 #include <algorithm>
@@ -162,14 +162,17 @@ public:
         return entities_.location(entity).archetype->template contains<Component_>();
     }
 
+    // Every entity that has all `Components_` (see Query). `const T` gives read-only access.
     template <class... Components_>
-    [[nodiscard]] PoolView<ArchetypeType, Components_...> view() {
-        return PoolView<ArchetypeType, Components_...>{matching<ArchetypeType, Components_...>(*this)};
+        requires(sizeof...(Components_) >= 1)
+    [[nodiscard]] Query<ArchetypeType, Components_...> query() {
+        return Query<ArchetypeType, Components_...>{matching<ArchetypeType, Components_...>(*this)};
     }
 
     template <class... Components_>
-    [[nodiscard]] PoolView<const ArchetypeType, Components_...> view() const {
-        return PoolView<const ArchetypeType, Components_...>{matching<const ArchetypeType, Components_...>(*this)};
+        requires(sizeof...(Components_) >= 1)
+    [[nodiscard]] Query<const ArchetypeType, Components_...> query() const {
+        return Query<const ArchetypeType, Components_...>{matching<const ArchetypeType, Components_...>(*this)};
     }
 
     // Calls `function(components...)` for every entity that has all `Components_` (`const T` for read-only).
@@ -177,13 +180,13 @@ public:
     template <class... Components_, class Function_>
     void each(Function_&& function) {
         ++iterating_;
-        view<Components_...>().each(std::forward<Function_>(function));
+        query<Components_...>().each(std::forward<Function_>(function));
         --iterating_;
     }
 
     template <class... Components_, class Function_>
     void each(Function_&& function) const {
-        view<Components_...>().each(std::forward<Function_>(function));
+        query<Components_...>().each(std::forward<Function_>(function));
     }
 
     [[nodiscard]] Bulk<BasicWorld> bulk() { return Bulk<BasicWorld>{*this}; }
