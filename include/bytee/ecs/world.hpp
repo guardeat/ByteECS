@@ -1,0 +1,265 @@
+#pragma once
+
+// The world: every entity and its components. Entities live in archetypes (one per exact component signature);
+// attaching or detaching a component moves the entity to the matching archetype.
+//
+//     bytee::ecs::World world;
+//     const bytee::ecs::Entity player = world.create<Position, Velocity>();
+//     world.emplace<Health>(player, 100);
+//     world.get<Position>(player).x += 1.0f;
+//     world.each<Position, const Velocity>([](Position& p, const Velocity& v) { p.x += v.x; });
+//
+// Not thread-safe for structural changes; concurrent read-only access to a world nobody changes is safe.
+
+#include <bytee/ecs/archetype.hpp>
+#include <bytee/ecs/bulk.hpp>
+#include <bytee/ecs/component_info.hpp>
+#include <bytee/ecs/config.hpp>
+#include <bytee/ecs/defer.hpp>
+#include <bytee/ecs/detail/entity_slots.hpp>
+#include <bytee/ecs/detail/signature_index.hpp>
+#include <bytee/ecs/entity.hpp>
+#include <bytee/ecs/poolview.hpp>
+#include <bytee/ecs/type_id.hpp>
+
+#include <algorithm>
+#include <concepts>
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace bytee::ecs {
+
+template <class Allocator_ = std::allocator<std::byte>>
+class BasicWorld {
+public:
+    using allocator_type = Allocator_;
+    using ArchetypeType = Archetype<Allocator_>;
+
+private:
+    struct Location {
+        ArchetypeType* archetype = nullptr;
+        std::size_t row = 0;
+    };
+
+    [[no_unique_address]] Allocator_ allocator_{};
+    detail::SignatureIndex<ArchetypeType> archetypes_;
+    detail::EntitySlots<Location> entities_;
+    detail::DeferQueue deferred_;
+    int iterating_ = 0; // > 0 while each() runs: structural changes are not allowed then
+
+public:
+    BasicWorld() = default;
+    explicit BasicWorld(const Allocator_& allocator)
+        : allocator_(allocator) {}
+
+    BasicWorld(const BasicWorld&) = delete;
+    BasicWorld& operator=(const BasicWorld&) = delete;
+    BasicWorld(BasicWorld&&) noexcept = default; // archetype addresses (held by entity locations) survive moves
+    BasicWorld& operator=(BasicWorld&&) noexcept = default;
+
+    [[nodiscard]] Allocator_ get_allocator() const noexcept { return allocator_; }
+    [[nodiscard]] std::size_t size() const noexcept { return entities_.size(); }
+    [[nodiscard]] bool empty() const noexcept { return entities_.empty(); }
+    // True while `entity` is alive (false for destroyed and invalid handles).
+    [[nodiscard]] bool contains(Entity entity) const noexcept { return entities_.contains(entity); }
+    // Room for `count` entities without reallocating the entity table.
+    void reserve(std::size_t count) { entities_.reserve(count); }
+
+    // A new entity with default-constructed `Components_`.
+    template <Component... Components_>
+        requires(std::default_initializable<Components_> && ...) && (!(std::same_as<Components_, Entity> || ...))
+    [[nodiscard]] Entity create() {
+        assert_not_iterating();
+        const TypeId signature[] = {type_id_v<Entity>, type_id_v<Components_>...};
+        return spawn(find_or_create(signature, [this] { return make_archetype<Components_...>(allocator_); }));
+    }
+
+    void destroy(Entity entity) {
+        assert_not_iterating();
+        Location& location = entities_.location(entity);
+        const Entity moved = location.archetype->swap_remove(location.row);
+        if (moved != entity) {
+            entities_.location(moved).row = location.row;
+        }
+        entities_.destroy(entity);
+    }
+
+    // Adds a default-constructed `Component_`.
+    template <Component Component_>
+        requires std::default_initializable<Component_> && (!std::same_as<Component_, Entity>)
+    Component_& attach(Entity entity) {
+        return emplace<Component_>(entity);
+    }
+
+    template <Component Component_>
+        requires(!std::same_as<Component_, Entity>)
+    Component_& attach(Entity entity, Component_ value) {
+        return emplace<Component_>(entity, std::move(value));
+    }
+
+    // Adds `Component_` constructed in place from `args`. The entity must not have it yet.
+    template <Component Component_, class... Args_>
+        requires std::constructible_from<Component_, Args_...> && (!std::same_as<Component_, Entity>)
+    Component_& emplace(Entity entity, Args_&&... args) {
+        assert_not_iterating();
+        Location& location = entities_.location(entity);
+        BYTEE_ECS_ASSERT(!location.archetype->template contains<Component_>(),
+                         "emplace: entity ({}, {}) already has {}", entity.index, entity.generation,
+                         type_name<Component_>());
+        relocate(entity, location, with_component(location.archetype, component_info_v<Component_>),
+                 type_id_v<Component_>);
+        Component_* slot =
+            reinterpret_cast<Component_*>(location.archetype->raw_column(type_id_v<Component_>).slot(location.row));
+        return *std::construct_at(slot, std::forward<Args_>(args)...);
+    }
+
+    // Removes `Component_`. The entity must have it.
+    template <Component Component_>
+        requires(!std::same_as<Component_, Entity>)
+    void detach(Entity entity) {
+        assert_not_iterating();
+        Location& location = entities_.location(entity);
+        BYTEE_ECS_ASSERT(location.archetype->template contains<Component_>(), "detach: entity ({}, {}) has no {}",
+                         entity.index, entity.generation, type_name<Component_>());
+        relocate(entity, location, without_component(location.archetype, type_id_v<Component_>));
+    }
+
+    template <Component Component_>
+    [[nodiscard]] Component_& get(Entity entity) {
+        const Location& location = entities_.location(entity);
+        return location.archetype->template at<Component_>(location.row);
+    }
+
+    template <Component Component_>
+    [[nodiscard]] const Component_& get(Entity entity) const {
+        const Location& location = entities_.location(entity);
+        return location.archetype->template at<Component_>(location.row);
+    }
+
+    // The component, or null if the entity lacks it or is not alive.
+    template <Component Component_>
+    [[nodiscard]] Component_* try_get(Entity entity) noexcept {
+        if (!entities_.contains(entity)) {
+            return nullptr;
+        }
+        const Location& location = entities_.location(entity);
+        if (!location.archetype->template contains<Component_>()) {
+            return nullptr;
+        }
+        return &location.archetype->template column<Component_>()[location.row];
+    }
+
+    template <Component Component_>
+    [[nodiscard]] const Component_* try_get(Entity entity) const noexcept {
+        return const_cast<BasicWorld&>(*this).template try_get<Component_>(entity);
+    }
+
+    template <class Component_>
+    [[nodiscard]] bool has(Entity entity) const {
+        return entities_.location(entity).archetype->template contains<Component_>();
+    }
+
+    template <class... Components_>
+    [[nodiscard]] PoolView<ArchetypeType, Components_...> view() {
+        return PoolView<ArchetypeType, Components_...>{matching<ArchetypeType, Components_...>(*this)};
+    }
+
+    template <class... Components_>
+    [[nodiscard]] PoolView<const ArchetypeType, Components_...> view() const {
+        return PoolView<const ArchetypeType, Components_...>{matching<const ArchetypeType, Components_...>(*this)};
+    }
+
+    // Calls `function(components...)` for every entity that has all `Components_` (`const T` for read-only).
+    // Structural changes inside `function` are not allowed: record them with defer() and flush() afterwards.
+    template <class... Components_, class Function_>
+    void each(Function_&& function) {
+        ++iterating_;
+        view<Components_...>().each(std::forward<Function_>(function));
+        --iterating_;
+    }
+
+    template <class... Components_, class Function_>
+    void each(Function_&& function) const {
+        view<Components_...>().each(std::forward<Function_>(function));
+    }
+
+    [[nodiscard]] Bulk<BasicWorld> bulk() { return Bulk<BasicWorld>{*this}; }
+    [[nodiscard]] Defer<BasicWorld> defer() { return Defer<BasicWorld>{*this, &deferred_}; }
+    void flush() { defer().flush(); }
+
+private:
+    template <class>
+    friend class Bulk;
+    template <class>
+    friend class Defer;
+
+    void assert_not_iterating() const noexcept {
+        BYTEE_ECS_ASSERT(iterating_ == 0, "structural change during each(): use defer() and flush() afterwards");
+    }
+
+    [[nodiscard]] Location& location(Entity entity) { return entities_.location(entity); }
+
+    template <class Create_>
+        requires std::same_as<std::invoke_result_t<Create_&>, ArchetypeType>
+    [[nodiscard]] ArchetypeType* find_or_create(std::span<const TypeId> signature, Create_&& create) {
+        if (ArchetypeType* existing = archetypes_.find(signature)) {
+            return existing;
+        }
+        return &archetypes_.insert(signature, create());
+    }
+
+    // The archetype with `source`'s components plus / minus one.
+    [[nodiscard]] ArchetypeType* with_component(ArchetypeType* source, const ComponentInfo& info) {
+        std::vector<TypeId> signature(source->signature().begin(), source->signature().end());
+        signature.push_back(info.id);
+        return find_or_create(signature, [source, &info] {
+            ArchetypeType next = source->clone_empty();
+            next.add(info);
+            return next;
+        });
+    }
+
+    [[nodiscard]] ArchetypeType* without_component(ArchetypeType* source, TypeId id) {
+        std::vector<TypeId> signature(source->signature().begin(), source->signature().end());
+        std::erase(signature, id);
+        return find_or_create(signature, [source, id] {
+            ArchetypeType next = source->clone_empty();
+            next.remove(id);
+            return next;
+        });
+    }
+
+    // A new entity in `archetype`; components default-construct except `uninitialized`.
+    [[nodiscard]] Entity spawn(ArchetypeType* archetype, TypeId uninitialized = 0) {
+        const Entity entity = entities_.create(Location{archetype, 0});
+        entities_.location(entity).row = archetype->push(entity, uninitialized);
+        return entity;
+    }
+
+    // Moves `entity` to `destination` (see Archetype::migrate) and updates both affected locations.
+    void relocate(Entity entity, Location& location, ArchetypeType* destination, TypeId uninitialized = 0) {
+        if (location.archetype == destination) {
+            return;
+        }
+        const Entity moved = location.archetype->migrate(location.row, *destination, uninitialized);
+        if (moved != entity) {
+            entities_.location(moved).row = location.row;
+        }
+        location = Location{destination, destination->size() - 1};
+    }
+
+    template <class Archetype_, class... Components_, class Self_>
+    [[nodiscard]] static std::vector<Archetype_*> matching(Self_& self) {
+        const TypeId types[] = {type_id_v<Components_>...};
+        std::vector<Archetype_*> archetypes;
+        self.archetypes_.supersets(types, archetypes);
+        return archetypes;
+    }
+};
+
+using World = BasicWorld<>;
+
+} // namespace bytee::ecs

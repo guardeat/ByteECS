@@ -17,8 +17,8 @@ template <typename Pool_>
 class Bulk {
 public:
     using pool_type = Pool_;
-    using size_type = typename Pool_::size_type;
-    using archetype_type = typename Pool_::archetype_type;
+    using size_type = std::size_t;
+    using archetype_type = typename Pool_::ArchetypeType;
 
 private:
     Pool_& pool_;
@@ -29,7 +29,7 @@ public:
 
     [[nodiscard]] std::vector<Entity> create(size_type n) {
         const TypeId ids[] = {bytee::ecs::type_id_v<Entity>};
-        archetype_type* dst = pool_.ensure(ids, [&] { return archetype_type(pool_.get_allocator()); });
+        archetype_type* dst = pool_.find_or_create(ids, [&] { return archetype_type(pool_.get_allocator()); });
         return spawn_n(dst, n);
     }
 
@@ -38,7 +38,8 @@ public:
         static_assert(sizeof...(Types_) >= 1, "create: use create() for an empty entity");
         static_assert((!std::same_as<Types_, Entity> && ...), "create: entity id is already a column");
         const TypeId ids[] = {bytee::ecs::type_id_v<Entity>, bytee::ecs::type_id_v<Types_>...};
-        archetype_type* dst = pool_.ensure(ids, [&] { return make_archetype<Types_...>(pool_.get_allocator()); });
+        archetype_type* dst =
+            pool_.find_or_create(ids, [&] { return make_archetype<Types_...>(pool_.get_allocator()); });
         return spawn_n(dst, n);
     }
 
@@ -69,7 +70,7 @@ public:
                 continue;
             }
 
-            archetype_type* dst = pool_.template transition_add<Type_>(src);
+            archetype_type* dst = pool_.with_component(src, component_info_v<Type_>);
             dst->reserve(dst->size() + group.size());
             for (Entity id : group) {
                 pool_.relocate(id, pool_.location(id), dst, bytee::ecs::type_id_v<Type_>);
@@ -95,7 +96,7 @@ public:
                 continue;
             }
 
-            archetype_type* dst = pool_.template transition_remove<Type_>(src);
+            archetype_type* dst = pool_.without_component(src, type_id_v<Type_>);
             dst->reserve(dst->size() + group.size());
             for (Entity id : group) {
                 pool_.relocate(id, pool_.location(id), dst);
@@ -144,7 +145,7 @@ private:
                 continue;
             }
 
-            archetype_type* dst = pool_.template transition_add<Type_>(src);
+            archetype_type* dst = pool_.with_component(src, component_info_v<Type_>);
             dst->reserve(dst->size() + group.size());
             for (Entity id : group) {
                 if (value != nullptr) {

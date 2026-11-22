@@ -16,7 +16,7 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
   handles are detected). Tests.
 - [x] **Step 4 — Storage.** `ComponentInfo`, `Column`, `Archetype`, `ArchetypeView`. Lifetime-counting tests
   (non-trivial, over-aligned, move-only components).
-- [ ] **Step 5 — World.** `Pool` becomes `World`; create / destroy / attach / emplace / detach / get / try_get / has;
+- [x] **Step 5 — World.** `Pool` becomes `World`; create / destroy / attach / emplace / detach / get / try_get / has;
   internals private. Tests.
 - [ ] **Step 6 — Queries.** `Query` with `with` / `without`, `each`, range-for, const access. Tests.
 - [ ] **Step 7 — Bulk & commands.** Tests including commands on entities destroyed before `flush`.

@@ -82,8 +82,8 @@ template <typename Pool_>
 class Defer {
 public:
     using pool_type = Pool_;
-    using size_type = typename Pool_::size_type;
-    using archetype_type = typename Pool_::archetype_type;
+    using size_type = std::size_t;
+    using archetype_type = typename Pool_::ArchetypeType;
 
 private:
     Pool_& pool_;
@@ -176,7 +176,7 @@ public:
             if (!loc.archetype->contains(cmd.type_id)) {
                 continue;
             }
-            archetype_type* dst = pool_.transition_remove(loc.archetype, cmd.type_id);
+            archetype_type* dst = pool_.without_component(loc.archetype, cmd.type_id);
             pool_.relocate(cmd.id, loc, dst);
         }
 
@@ -199,7 +199,7 @@ public:
                 continue;
             }
 
-            archetype_type* dst = pool_.transition_add(loc.archetype, *cmd.info);
+            archetype_type* dst = pool_.with_component(loc.archetype, *cmd.info);
             pool_.relocate(cmd.id, loc, dst, cmd.has_value ? cmd.info->id : TypeId{});
 
             auto& loc_new = pool_.location(cmd.id);

@@ -21,7 +21,7 @@ struct Velocity {
 } // namespace
 
 TEST_CASE("Entities move through archetypes and are found by queries") {
-    ecs::Pool<> pool;
+    ecs::World pool;
     const ecs::Entity moving = pool.create<Position, Velocity>();
     const ecs::Entity still = pool.create<Position>();
     pool.get<Velocity>(moving) = {1.0f, 2.0f};
@@ -41,7 +41,7 @@ TEST_CASE("Entities move through archetypes and are found by queries") {
 }
 
 TEST_CASE("A destroyed entity's handle never refers to a later entity") {
-    ecs::Pool<> pool;
+    ecs::World pool;
     const ecs::Entity old = pool.create<Position>();
     pool.destroy(old);
     const ecs::Entity reused = pool.create<Position>();

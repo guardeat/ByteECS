@@ -9,6 +9,7 @@ add_executable(bytee_ecs_tests
     test_smoke.cpp
     test_storage.cpp
     test_type_id.cpp
+    test_world.cpp
 )
 target_include_directories(bytee_ecs_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(bytee_ecs_tests PRIVATE bytee::ecs bytee_ecs_doctest)
@@ -31,3 +32,7 @@ bytee_ecs_add_death_test(bytee_ecs_assert_failure death/assert_failure.cpp
     "tests[/\\\\]death[/\\\\]assert_failure.cpp:8: in '[^']*main[^']*'.*condition: row < size.*message:   row 7 out of range [[]0, 4[)]")
 bytee_ecs_add_death_test(bytee_ecs_default_construct_without_value death/default_construct_without_value.cpp
     "is not default-constructible: add it with a value")
+bytee_ecs_add_death_test(bytee_ecs_destroyed_entity death/destroyed_entity.cpp
+    "invalid or destroyed entity [(]0, 1[)]")
+bytee_ecs_add_death_test(bytee_ecs_change_during_each death/change_during_each.cpp
+    "structural change during each[(][)]: use defer[(][)] and flush[(][)] afterwards")
