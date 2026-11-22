@@ -38,6 +38,10 @@ elseif(BYTEE_ECS_ASSERTS STREQUAL "OFF")
     target_compile_definitions(bytee_ecs INTERFACE BYTEE_ECS_DISABLE_ASSERTS)
 endif()
 
+if(BYTEE_ECS_BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
+endif()
+
 if(BYTEE_ECS_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

@@ -1,0 +1,3 @@
+add_executable(bytee_ecs_benchmarks main.cpp)
+target_link_libraries(bytee_ecs_benchmarks PRIVATE bytee::ecs)
+bytee_ecs_configure_target(bytee_ecs_benchmarks)

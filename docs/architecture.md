@@ -33,7 +33,8 @@ benchmarks/            micro-benchmarks
 
 ## 3. Entities
 - `Entity { uint32_t index; uint32_t generation; }` — 8 bytes, comparable, hashable. `Entity{}` is invalid.
-- `detail::EntitySlots` maps an index to `{archetype, row, generation}`. Destroying an entity bumps the slot's
+- `detail::EntitySlots` maps an index to `{archetype, row, generation}` — 16 bytes per entity (the generation lives in
+  the location's padding, so random lookups cost no more than the original's generation-less 16-byte slots). Destroying an entity bumps the slot's
   generation and pushes the index on a free list; `create()` reuses free indices (LIFO, cache-warm).
 - `world.contains(entity)` is true only while the generation matches. Every accessor asserts it in Debug.
 - Replaces the original `sparse_vector` (64-slot chunks tracked in a `std::map` of bitsets): the slot array is

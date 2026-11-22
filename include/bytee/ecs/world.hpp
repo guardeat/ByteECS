@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <span>
@@ -40,10 +41,13 @@ public:
     using ArchetypeType = Archetype<Allocator_>;
 
 private:
+    // An entity's slot: where its components are, plus the generation managed by the entity slots (16 bytes).
     struct Location {
         ArchetypeType* archetype = nullptr;
-        std::size_t row = 0;
+        uint32_t row = 0;
+        uint32_t generation = 0;
     };
+    static_assert(sizeof(Location) == 16);
 
     [[no_unique_address]] Allocator_ allocator_{};
     detail::SignatureIndex<ArchetypeType> archetypes_;
@@ -287,8 +291,8 @@ private:
 
     // A new entity in `archetype`; components default-construct except `uninitialized`.
     [[nodiscard]] Entity spawn(ArchetypeType* archetype, TypeId uninitialized = 0) {
-        const Entity entity = entities_.create(Location{archetype, 0});
-        entities_.location(entity).row = archetype->push(entity, uninitialized);
+        const Entity entity = entities_.create(Location{.archetype = archetype});
+        entities_.location(entity).row = static_cast<uint32_t>(archetype->push(entity, uninitialized));
         return entity;
     }
 
@@ -301,7 +305,8 @@ private:
         if (moved != entity) {
             entities_.location(moved).row = location.row;
         }
-        location = Location{destination, destination->size() - 1};
+        location.archetype = destination;
+        location.row = static_cast<uint32_t>(destination->size() - 1);
     }
 
     template <class Archetype_, class... Components_, class Self_>
