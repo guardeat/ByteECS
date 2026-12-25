@@ -78,7 +78,12 @@ distinguished `const T` from `T`), so its row was measured with `each<Position, 
 
 ## Use
 ```cmake
-add_subdirectory(ByteECS)            # or FetchContent
+include(FetchContent)
+FetchContent_Declare(ByteECS
+    GIT_REPOSITORY https://github.com/guardeat/ByteECS.git
+    GIT_TAG main   # better: pin a commit
+)
+FetchContent_MakeAvailable(ByteECS)        # or add_subdirectory(ByteECS)
 target_link_libraries(my_game PRIVATE bytee::ecs)
 ```
 `BYTEE_ECS_ASSERTS` = `AUTO` (Debug only, default), `ON` or `OFF`.
