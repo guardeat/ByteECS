@@ -18,10 +18,11 @@ template <class Type_>
 #endif
 }
 
-// A known type whose position in raw_type_name() gives the prefix and suffix around any type's name.
-struct TypeNameProbe {};
+// A known type whose position in raw_type_name() gives the prefix and suffix around any type's name. A built-in one:
+// GCC leaves out the namespace of types declared next to raw_type_name().
+using TypeNameProbe = double;
 
-inline constexpr std::string_view k_probe_name = "bytee::ecs::detail::TypeNameProbe";
+inline constexpr std::string_view k_probe_name = "double";
 
 [[nodiscard]] consteval std::size_t type_name_prefix_length() noexcept {
     return raw_type_name<TypeNameProbe>().find(k_probe_name);
