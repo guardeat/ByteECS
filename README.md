@@ -93,6 +93,8 @@ target_link_libraries(my_game PRIVATE bytee::ecs)
 cmake --preset debug && cmake --build --preset debug && ctest --preset debug      # presets: debug release asan tsan
 cmake --preset release && cmake --build --preset release && ./build/release/bin/bytee_ecs_benchmarks
 ```
+Moved the directory? CMake's caches record absolute paths: configure once with `cmake --fresh --preset <preset>` (CMake
+older than 3.30: delete `build/`).
 
 ## Layout
 ```

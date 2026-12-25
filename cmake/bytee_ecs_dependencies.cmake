@@ -1,5 +1,10 @@
 # Third-party code for tests and benchmarks only (the library itself has no dependencies), pinned by SHA-256.
 
+# Populate directly instead of through a sub-build, whose own cache records absolute paths: after the project directory
+# is moved, `cmake --fresh` is then enough (CMake 3.30+; older versions need the build directory deleted).
+if(POLICY CMP0168)
+    cmake_policy(SET CMP0168 NEW)
+endif()
 include(FetchContent)
 
 # doctest: header-only test framework; its own CMake is not used.
