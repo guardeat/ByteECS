@@ -12,7 +12,7 @@ CMakeUserPresets.json
 .DS_Store
 
 # local only — not published
-main.cpp
+/main.cpp
 bench
 compile_flags.txt
 .clangd
