@@ -1,4 +1,4 @@
-# BECS — Roadmap
+# ByteECS — Roadmap
 
 One step per prompt. Each step: plan → implement → from-scratch build of every preset, tests, benchmarks build
 (zero noise) → one commit. The goal: the original ByteECS restyled to ByteEngine conventions (namespace
@@ -28,4 +28,4 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
 - Archetype transition edge cache (measure first)
 - Chunked archetype storage (fixed-size blocks) for better allocation behaviour with many archetypes
 - Parallel `each` over archetypes / row ranges
-- Packaging: `install()` + `find_package(BECS)`, like ByteRender step 19
+- Packaging: `install()` + `find_package(ByteECS)`, like ByteRender step 19

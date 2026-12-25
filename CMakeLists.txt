@@ -5,7 +5,7 @@ if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Minimum macOS version")
 endif()
 
-project(BECS
+project(ByteECS
     VERSION 0.1.0
     DESCRIPTION "Fast, header-only archetype Entity Component System (ByteEngine)"
     LANGUAGES CXX

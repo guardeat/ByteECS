@@ -1,4 +1,4 @@
-# BECS — Architecture
+# ByteECS — Architecture
 
 ## 1. Goals
 - **Fast iteration**: components stored structure-of-arrays per archetype; a query walks contiguous arrays.

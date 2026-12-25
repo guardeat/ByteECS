@@ -1,6 +1,6 @@
 #pragma once
 
-// BECS umbrella header: everything a game needs (World, Entity, queries, bulk operations, deferred changes).
+// ByteECS umbrella header: everything a game needs (World, Entity, queries, bulk operations, deferred changes).
 
 #include <bytee/ecs/archetype.hpp>
 #include <bytee/ecs/archetype_view.hpp>

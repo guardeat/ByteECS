@@ -1,4 +1,4 @@
-# BECS
+# ByteECS
 
 A fast, header-only, archetype-based **Entity Component System** in C++23 — part of the ByteEngine family next to
 [ByteRender](https://github.com/guardeat/ByteRender) (same conventions, namespace `bytee::`). Standalone: no
@@ -56,7 +56,7 @@ bool alive = world.contains(player);         // false — and stays false even w
 1M entities, Apple M5 Pro, Release + LTO (`build/release/bin/bytee_ecs_benchmarks`), compared with the original
 ByteECS this library was restyled from:
 
-| Operation | Original | BECS | Change |
+| Operation | Original | ByteECS | Change |
 |---|---|---|---|
 | create | 13.95 ns | 12.75 ns | -9% |
 | each (3 floats += 3 floats) | 0.43 ns | 0.44 ns | ±0% |
@@ -78,7 +78,7 @@ distinguished `const T` from `T`), so its row was measured with `each<Position, 
 
 ## Use
 ```cmake
-add_subdirectory(BECS)            # or FetchContent
+add_subdirectory(ByteECS)            # or FetchContent
 target_link_libraries(my_game PRIVATE bytee::ecs)
 ```
 `BYTEE_ECS_ASSERTS` = `AUTO` (Debug only, default), `ON` or `OFF`.

@@ -1,4 +1,4 @@
-# Compiler setup for BECS-owned targets (tests, benchmarks): language level, warnings, LTO, sanitizers, formatting.
+# Compiler setup for ByteECS-owned targets (tests, benchmarks): language level, warnings, LTO, sanitizers, formatting.
 
 include(CheckIPOSupported)
 

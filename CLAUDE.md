@@ -1,6 +1,6 @@
-# BECS — Project Rules
+# ByteECS — Project Rules
 
-BECS ("Bytee ECS") is a fast, header-only, archetype-based Entity Component System in C++23, part of the ByteEngine
+ByteECS ("Bytee ECS") is a fast, header-only, archetype-based Entity Component System in C++23, part of the ByteEngine
 family next to ByteRender (same conventions, namespace `bytee::`). It is standalone: no dependencies, no ByteRender
 required. **Performance is a primary goal.**
 
