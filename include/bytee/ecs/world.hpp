@@ -202,6 +202,15 @@ public:
         query<Components_...>().each(std::forward<Function_>(function));
     }
 
+    // each() on several threads (see Query::parallel_each). Inside `function` nothing may change structurally, not even
+    // through defer(), which is for one thread; other entities can be read through a const world.
+    template <class... Components_, ParallelLoops Jobs_, class Function_>
+    void parallel_each(Jobs_& jobs, std::size_t range_size, Function_&& function) {
+        ++iterating_;
+        query<Components_...>().parallel_each(jobs, range_size, std::forward<Function_>(function));
+        --iterating_;
+    }
+
     // Many structural changes at once (see Bulk).
     [[nodiscard]] Bulk<BasicWorld> bulk() noexcept { return Bulk<BasicWorld>{*this}; }
 

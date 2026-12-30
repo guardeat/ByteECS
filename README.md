@@ -48,6 +48,7 @@ bool alive = world.contains(player);         // false — and stays false even w
 - **Defer** (`defer()` + `flush()`) for safe structural changes while iterating; recorded values live in stable,
   aligned storage until applied.
 - **Bulk** create / attach / emplace_with / detach / destroy with one archetype lookup per batch.
+- **`parallel_each`** over several threads, with your own job pool: the library starts none.
 - **Copy** a group of entities within a world or into another, references between them included.
 - **Checks at compile time** where possible (missing default constructors), `BYTEE_ECS_ASSERT` in Debug for the rest
   (destroyed entities, duplicate components, structural changes during `each`). Never throws.

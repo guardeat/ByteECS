@@ -10,6 +10,7 @@
 
 #include <bytee/ecs/archetype_view.hpp>
 #include <bytee/ecs/entity.hpp>
+#include <bytee/ecs/parallel.hpp>
 
 #include <algorithm>
 #include <concepts>
@@ -127,7 +128,20 @@ public:
         requires std::invocable<Function_&, typename View::template Reference<Components_>...>
     void each(Function_&& function) const {
         for (const View& view : views_) {
-            each_row(view, function, std::index_sequence_for<Components_...>{});
+            each_row(view, 0, view.size(), function, std::index_sequence_for<Components_...>{});
+        }
+    }
+
+    // each() on several threads, in ranges of at most `range_size` entities (see ParallelLoops). `function` is called
+    // from different threads at the same time, never twice for one entity: it may write the components it is given, and
+    // only read anything else.
+    template <ParallelLoops Jobs_, class Function_>
+        requires std::invocable<Function_&, typename View::template Reference<Components_>...>
+    void parallel_each(Jobs_& jobs, std::size_t range_size, Function_&& function) const {
+        for (const View& view : views_) {
+            jobs.parallel_for(view.size(), range_size, [&view, &function](std::size_t begin, std::size_t end) {
+                each_row(view, begin, end, function, std::index_sequence_for<Components_...>{});
+            });
         }
     }
 
@@ -159,10 +173,10 @@ private:
     }
 
     template <class Function_, std::size_t... Index_>
-    static void each_row(const View& view, Function_& function, std::index_sequence<Index_...>) {
+    static void each_row(const View& view, std::size_t begin, std::size_t end, Function_& function,
+                         std::index_sequence<Index_...>) {
         const auto columns = std::tuple{view.template get<Components_>().data()...};
-        const std::size_t count = view.size();
-        for (std::size_t row = 0; row < count; ++row) {
+        for (std::size_t row = begin; row < end; ++row) {
             function(std::get<Index_>(columns)[row]...);
         }
     }

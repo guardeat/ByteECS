@@ -15,6 +15,7 @@ include/bytee/ecs/
   config.hpp           BYTEE_ECS_ASSERT and build switches
   type_id.hpp          compile-time TypeId (FNV-1a of the type name) and type_name<T>()
   entity.hpp           Entity handle (index + generation)
+  parallel.hpp         what parallel_each() asks of a job pool
   entity_map.hpp       original -> copy, for components that hold entities
   component_info.hpp   per-type size, alignment, lifecycle function pointers
   column.hpp           one type-erased component array
@@ -85,6 +86,8 @@ for (auto [entity, position] : world.query<Entity, Position>().without<Frozen>()
 
 ## 7. Bulk and deferred changes
 - `world.bulk()`: create `n` entities, attach / detach / destroy many at once — one archetype lookup per batch.
+- `world.parallel_each<...>(jobs, range_size, function)` is `each()` on several threads. The library has none of its own:
+  `jobs` is any object with `parallel_for(count, range_size, function(begin, end))` (concept `ParallelLoops`).
 - `world.bulk().copy(source, entities)` copies a group of entities from another world, or the same one (prefabs, copying a
   part of a level). Entities held by components are invisible to the library, so a component type that holds some says so
   with `void remap_entities(const EntityMap&)`; it is called on every copy once all exist. References out of the group

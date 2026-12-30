@@ -1,5 +1,6 @@
 bytee_ecs_fetch_doctest()
 
+find_package(Threads REQUIRED)
 add_executable(bytee_ecs_tests
     main.cpp
     test_bulk.cpp
@@ -8,6 +9,7 @@ add_executable(bytee_ecs_tests
     test_copy.cpp
     test_defer.cpp
     test_entity_slots.cpp
+    test_parallel_each.cpp
     test_query.cpp
     test_signature_index.cpp
     test_smoke.cpp
@@ -16,7 +18,7 @@ add_executable(bytee_ecs_tests
     test_world.cpp
 )
 target_include_directories(bytee_ecs_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(bytee_ecs_tests PRIVATE bytee::ecs bytee_ecs_doctest)
+target_link_libraries(bytee_ecs_tests PRIVATE bytee::ecs bytee_ecs_doctest Threads::Threads)
 bytee_ecs_configure_target(bytee_ecs_tests)
 add_test(NAME bytee_ecs_tests COMMAND bytee_ecs_tests)
 

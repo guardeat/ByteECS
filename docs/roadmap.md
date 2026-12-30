@@ -25,6 +25,8 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
   with the original; README rewritten for the new API.
 - [x] **Step 9 — Copying.** `bulk().copy()` between worlds or within one, `EntityMap`, `find_uncopyable()`; for
   ByteRuntime's prefabs.
+- [x] **Step 10 — Several threads.** `parallel_each()` through any object with a `parallel_for`; for ByteRuntime's
+  job pool.
 
 ## Later
 - Archetype transition edge cache (measure first)
