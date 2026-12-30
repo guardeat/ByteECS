@@ -8,6 +8,7 @@
 #include <bytee/ecs/component_info.hpp>
 #include <bytee/ecs/config.hpp>
 #include <bytee/ecs/entity.hpp>
+#include <bytee/ecs/entity_map.hpp>
 #include <bytee/ecs/type_id.hpp>
 
 #include <concepts>
@@ -70,8 +71,9 @@ public:
     [[nodiscard]] std::span<const TypeId> signature() const noexcept { return columns_.keys(); }
 
     // An empty archetype with the same columns.
-    [[nodiscard]] Archetype clone_empty() const {
-        Archetype clone(allocator_);
+    [[nodiscard]] Archetype clone_empty() const { return clone_empty(allocator_); }
+    [[nodiscard]] Archetype clone_empty(const Allocator_& allocator) const {
+        Archetype clone(allocator);
         for (const auto& [id, column] : columns_) {
             if (id != type_id_v<Entity>) {
                 clone.columns_.emplace(id, Column{column.info()});
@@ -188,6 +190,42 @@ public:
             }
         }
         return size_++;
+    }
+
+    // Appends a row for `entity` whose components are copies of those in `row` of `source`, which has the same columns
+    // (and may be this archetype). Returns the row.
+    std::size_t push_copy(Entity entity, const Archetype& source, std::size_t row) {
+        BYTEE_ECS_ASSERT(row < source.size_, "Archetype::push_copy: row {} out of range [0, {})", row, source.size_);
+        if (size_ == capacity_) {
+            reserve(next_capacity(size_ + 1)); // before reading: `source` may be this archetype
+        }
+        for (auto&& [id, column] : columns_) {
+            if (id == type_id_v<Entity>) {
+                std::construct_at(reinterpret_cast<Entity*>(column.slot(size_)), entity);
+            } else {
+                column.copy_construct(size_, source.raw_column(id), row);
+            }
+        }
+        return size_++;
+    }
+
+    // Lets the components in `row` that hold entities point to the copies.
+    void remap_entities(std::size_t row, const EntityMap& copies) {
+        for (auto&& [id, column] : columns_) {
+            if (column.info().remap_entities != nullptr) {
+                column.info().remap_entities(column.slot(row), copies);
+            }
+        }
+    }
+
+    // The first component type that cannot be copied; null if all can.
+    [[nodiscard]] const ComponentInfo* find_uncopyable() const noexcept {
+        for (const auto& [id, column] : columns_) {
+            if (!column.info().is_copyable()) {
+                return &column.info();
+            }
+        }
+        return nullptr;
     }
 
     // Removes `row` by moving the last row into it. Returns the entity that was last (now at `row`, or the removed

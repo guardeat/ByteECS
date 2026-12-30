@@ -170,6 +170,11 @@ public:
         return entities_.location(entity).archetype->template contains<Component_>();
     }
 
+    // The first of the entity's component types that cannot be copied (bulk().copy()); null if all can.
+    [[nodiscard]] const ComponentInfo* find_uncopyable(Entity entity) const {
+        return entities_.location(entity).archetype->find_uncopyable();
+    }
+
     // Every entity that has all `Components_` (see Query). `const T` gives read-only access.
     template <class... Components_>
         requires(sizeof...(Components_) >= 1)
@@ -261,6 +266,7 @@ private:
     }
 
     [[nodiscard]] Location& location(Entity entity) { return entities_.location(entity); }
+    [[nodiscard]] const Location& location(Entity entity) const { return entities_.location(entity); }
 
     template <class Create_>
         requires std::same_as<std::invoke_result_t<Create_&>, ArchetypeType>
@@ -296,6 +302,13 @@ private:
     [[nodiscard]] Entity spawn(ArchetypeType* archetype, TypeId uninitialized = 0) {
         const Entity entity = entities_.create(Location{.archetype = archetype});
         entities_.location(entity).row = static_cast<uint32_t>(archetype->push(entity, uninitialized));
+        return entity;
+    }
+
+    // A new entity in `archetype`, copied from `row` of `source`.
+    [[nodiscard]] Entity spawn_copy(ArchetypeType* archetype, const ArchetypeType& source, std::size_t row) {
+        const Entity entity = entities_.create(Location{.archetype = archetype});
+        entities_.location(entity).row = static_cast<uint32_t>(archetype->push_copy(entity, source, row));
         return entity;
     }
 

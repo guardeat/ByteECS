@@ -9,6 +9,7 @@
 #include <bytee/ecs/config.hpp>
 #include <bytee/ecs/defer.hpp>
 #include <bytee/ecs/entity.hpp>
+#include <bytee/ecs/entity_map.hpp>
 #include <bytee/ecs/query.hpp>
 #include <bytee/ecs/type_id.hpp>
 #include <bytee/ecs/world.hpp>

@@ -5,6 +5,7 @@ add_executable(bytee_ecs_tests
     test_bulk.cpp
     test_config.cpp
     test_config_disabled.cpp
+    test_copy.cpp
     test_defer.cpp
     test_entity_slots.cpp
     test_query.cpp
@@ -39,3 +40,5 @@ bytee_ecs_add_death_test(bytee_ecs_destroyed_entity death/destroyed_entity.cpp
     "invalid or destroyed entity [(]0, 1[)]")
 bytee_ecs_add_death_test(bytee_ecs_change_during_each death/change_during_each.cpp
     "structural change during each[(][)]: use defer[(][)] and flush[(][)] afterwards")
+bytee_ecs_add_death_test(bytee_ecs_copy_uncopyable death/copy_uncopyable.cpp
+    "message:   component .*unique_ptr.* cannot be copied")

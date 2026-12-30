@@ -15,6 +15,7 @@ include/bytee/ecs/
   config.hpp           BYTEE_ECS_ASSERT and build switches
   type_id.hpp          compile-time TypeId (FNV-1a of the type name) and type_name<T>()
   entity.hpp           Entity handle (index + generation)
+  entity_map.hpp       original -> copy, for components that hold entities
   component_info.hpp   per-type size, alignment, lifecycle function pointers
   column.hpp           one type-erased component array
   archetype.hpp        the columns of one component signature (SoA)
@@ -84,6 +85,11 @@ for (auto [entity, position] : world.query<Entity, Position>().without<Frozen>()
 
 ## 7. Bulk and deferred changes
 - `world.bulk()`: create `n` entities, attach / detach / destroy many at once — one archetype lookup per batch.
+- `world.bulk().copy(source, entities)` copies a group of entities from another world, or the same one (prefabs, copying a
+  part of a level). Entities held by components are invisible to the library, so a component type that holds some says so
+  with `void remap_entities(const EntityMap&)`; it is called on every copy once all exist. References out of the group
+  stay as they are in the same world and become the invalid entity in another. `world.find_uncopyable(entity)` names a
+  component that cannot be copied, before trying.
 - `world.defer()` returns a `Defer` that records destroy / detach / attach / emplace. Values are constructed at once in a payload arena
   (aligned blocks that never move — a growing byte vector would relocate them with `memcpy`, which breaks types that
   point into themselves, and only aligned them to 16 bytes); `flush()` (on the `Defer` or the world) applies every detach, then every attach,

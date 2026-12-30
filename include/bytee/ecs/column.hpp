@@ -78,6 +78,16 @@ public:
         }
     }
 
+    // Copy-constructs slot `index` from `source`'s slot `source_index`. The component type is copyable (asserted).
+    void copy_construct(std::size_t index, const Column& source, std::size_t source_index) {
+        BYTEE_ECS_ASSERT(info_->is_copyable(), "component {} cannot be copied", info_->name);
+        if (info_->copy_construct != nullptr) {
+            info_->copy_construct(slot(index), source.slot(source_index));
+        } else {
+            std::memcpy(slot(index), source.slot(source_index), info_->size);
+        }
+    }
+
     void destroy(std::size_t index) noexcept {
         if (info_->destroy != nullptr) {
             info_->destroy(slot(index));

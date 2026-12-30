@@ -23,6 +23,8 @@ One step per prompt. Each step: plan → implement → from-scratch build of eve
 - [x] **Step 7 — Bulk & defer.** Tests including deferred changes on entities destroyed before `flush`.
 - [x] **Step 8 — Benchmarks & docs.** Published benchmarks (create / attach / detach / destroy / iterate), compared
   with the original; README rewritten for the new API.
+- [x] **Step 9 — Copying.** `bulk().copy()` between worlds or within one, `EntityMap`, `find_uncopyable()`; for
+  ByteRuntime's prefabs.
 
 ## Later
 - Archetype transition edge cache (measure first)

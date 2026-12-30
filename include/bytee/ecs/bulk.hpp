@@ -6,12 +6,14 @@
 //     auto bulk = world.bulk();
 //     const std::vector<Entity> bullets = bulk.create<Position, Velocity>(1000);
 //     bulk.attach<Lifetime>(bullets, Lifetime{2.0f});
+//     const std::vector<Entity> more = bulk.copy(world, bullets);
 //
 // Entities that already have (attach) or lack (detach) the component are skipped (asserted in Debug).
 
 #include <bytee/ecs/component_info.hpp>
 #include <bytee/ecs/config.hpp>
 #include <bytee/ecs/entity.hpp>
+#include <bytee/ecs/entity_map.hpp>
 #include <bytee/ecs/type_id.hpp>
 
 #include <concepts>
@@ -52,6 +54,28 @@ public:
             entities.push_back(world_->spawn(archetype));
         }
         return entities;
+    }
+
+    // A copy of each of `entities` with all its components, in the same order, from `source`: another world or this
+    // one. Components that hold entities can follow to the copies (see EntityMap). The entities are alive and every
+    // component can be copied (asserted; see World::find_uncopyable()).
+    [[nodiscard]] std::vector<Entity> copy(const World_& source, std::span<const Entity> entities) {
+        world_->assert_not_iterating();
+        // No reserve() on the world: it grows to the exact size, which is quadratic over many small copies.
+        std::vector<Entity> copies;
+        copies.reserve(entities.size());
+        for (const Entity entity : entities) {
+            const auto& from = source.location(entity);
+            ArchetypeType* archetype = world_->find_or_create(
+                from.archetype->signature(), [&] { return from.archetype->clone_empty(world_->get_allocator()); });
+            copies.push_back(world_->spawn_copy(archetype, *from.archetype, from.row));
+        }
+        const EntityMap map{entities, copies, &source == world_};
+        for (const Entity copy : copies) {
+            const auto& location = world_->location(copy);
+            location.archetype->remap_entities(location.row, map);
+        }
+        return copies;
     }
 
     // Adds a default-constructed `Component_` to each entity.
